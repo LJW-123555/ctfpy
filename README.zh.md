@@ -1,5 +1,7 @@
 # ctfpy —— CTF Web 自动化（纯 Python，PyCharm 直接跑）
 
+<sub>[English](README.md) · 简体中文</sub>
+
 `ctfkit` 原来是一堆 bash 脚本，只能在 Kali 里用。这份是纯 Python 重写：
 **不依赖 Kali、不需要 shell、不需要外网**，Windows + PyCharm 打开即跑。
 

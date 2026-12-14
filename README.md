@@ -4,6 +4,8 @@
 
 **Verifiable CTF web automation for AI agents.**
 
+<sub>English · [简体中文](README.zh.md)</sub>
+
 19 MCP tools · zero dependencies · every verdict backed by a hard evidence predicate
 
 [![MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
