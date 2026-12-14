@@ -13,6 +13,7 @@
 [![deps](https://img.shields.io/badge/dependencies-0-brightgreen.svg)](requirements.txt)
 [![MCP](https://img.shields.io/badge/MCP-stdio-8A2BE2.svg)](https://modelcontextprotocol.io)
 [![selftest](https://img.shields.io/badge/selftest-13%2F13%20PASS-success.svg)](#self-test)
+[![Glama](https://glama.ai/mcp/servers/LJW-123555/ctfpy/badges/score.svg)](https://glama.ai/mcp/servers/LJW-123555/ctfpy)
 
 <br>
 
