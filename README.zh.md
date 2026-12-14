@@ -2,6 +2,8 @@
 
 <sub>[English](README.md) · 简体中文</sub>
 
+<img src="docs/demo.gif" width="900" alt="python ctf.py selftest —— 每个命中都有硬判据，13/13 通过">
+
 `ctfkit` 原来是一堆 bash 脚本，只能在 Kali 里用。这份是纯 Python 重写：
 **不依赖 Kali、不需要 shell、不需要外网**，Windows + PyCharm 打开即跑。
 

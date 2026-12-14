@@ -14,6 +14,10 @@
 [![MCP](https://img.shields.io/badge/MCP-stdio-8A2BE2.svg)](https://modelcontextprotocol.io)
 [![selftest](https://img.shields.io/badge/selftest-13%2F13%20PASS-success.svg)](#self-test)
 
+<br>
+
+<img src="docs/demo.gif" width="900" alt="python ctf.py selftest - every hit is backed by a hard oracle, 13/13 checks pass">
+
 </div>
 
 ---
