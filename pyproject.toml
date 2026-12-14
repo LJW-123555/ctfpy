@@ -1,0 +1,35 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ctfpy"
+version = "1.0.0"
+description = "Verifiable CTF web automation for AI agents — 19 MCP tools, every verdict backed by a hard evidence predicate"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "ctfpy contributors" }]
+keywords = ["ctf", "mcp", "ai-agent", "security", "penetration-testing", "sqli", "xss", "ssrf"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+    "Topic :: Security",
+    "Environment :: Console",
+]
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest>=7"]
+
+[project.scripts]
+ctfpy = "ctfpy.cli:main"
+ctfpy-mcp = "ctfpy.mcp_server:main"
+
+[project.urls]
+Homepage = "https://github.com/OWNER/ctfpy"
+Issues = "https://github.com/OWNER/ctfpy/issues"
+
+[tool.setuptools]
+packages = ["ctfpy"]

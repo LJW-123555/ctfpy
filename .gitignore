@@ -1,0 +1,32 @@
+# 运行产物
+ctf/out/
+*.log
+lab.log
+lab2.log
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.eggs/
+.venv/
+venv/
+env/
+
+# 测试/靶场上传落地
+upload/
+
+# 编辑器
+.idea/
+.vscode/
+*.swp
+
+# 系统
+.DS_Store
+Thumbs.db
+
+# 本地配置
+.local/
+*.local.json

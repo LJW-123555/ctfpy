@@ -1,0 +1,91 @@
+{
+  "version": 1,
+  "comment": "信号是正则（忽略大小写），作用于 URL+响应头+页面。action 取内置检测器，custom 走 shell。",
+  "patterns": [
+    {
+      "name": "recon",
+      "desc": "指纹与线索（总是跑）",
+      "signal": "",
+      "action": "recon"
+    },
+    {
+      "name": "union-login",
+      "desc": "登录框/查询框 UNION 注入（自动试 # 与 -- -）",
+      "signal": "<input[^>]*name=['\"]?(username|user|uname|name|account)|[?&](username|user|uname|name|account)=",
+      "action": "sqlx"
+    },
+    {
+      "name": "shop-numeric",
+      "desc": "商城价格单字符限制（Unicode 数字绕过）",
+      "signal": ">[0-9]+\\.[0-9]+<|price|/charge",
+      "action": "shop"
+    },
+    {
+      "name": "lfi-include",
+      "desc": "文件包含 / 任意文件读取",
+      "signal": "include|require|php://|[?&](file|filename|path|page|include|inc|tpl|template|view)=|failed to open stream|Warning: ",
+      "action": "lfi"
+    },
+    {
+      "name": "form-sqli",
+      "desc": "表单字段拼接注入（,*,1 型）",
+      "signal": "query|check\\.php|\\bid=",
+      "action": "formsql"
+    },
+    {
+      "name": "web-generic",
+      "desc": "命令注入 / SSTI / 重定向 / XSS / 上传 / 弱口令 / 泄露",
+      "signal": "<input|<textarea|<form",
+      "action": "webx"
+    },
+    {
+      "name": "xss-reflect",
+      "desc": "反射型 XSS（按上下文选 payload）",
+      "signal": "<\\?(php|=)|<input|<textarea|<form",
+      "action": "xss",
+      "method": "get"
+    },
+    {
+      "name": "cmdi-param",
+      "desc": "命令注入（ip/host/cmd 类参数）",
+      "signal": "(?i)(cmd|exec|ping|ip=|host=|domain=|system)",
+      "action": "cmdi",
+      "method": "get"
+    },
+    {
+      "name": "open-redirect",
+      "desc": "开放重定向（url/redirect 参数）",
+      "signal": "(?i)(redirect|url=|next=|return=|jump=|goto=)",
+      "action": "redir",
+      "method": "get"
+    },
+    {
+      "name": "ssrf-param",
+      "desc": "SSRF（服务端抓取类参数）",
+      "signal": "(?i)(url=|image=|img=|fetch|proxy|callback=|api=)",
+      "action": "ssrf",
+      "method": "get"
+    },
+    {
+      "name": "upload-bypass",
+      "desc": "文件上传绕过",
+      "signal": "(?i)type=[\\\"']?file",
+      "action": "upload",
+      "method": "post"
+    },
+    {
+      "name": "traversal-download",
+      "desc": "任意文件下载/路径穿越",
+      "signal": "(?i)(download|file=|path=|filename=|attach)",
+      "action": "download",
+      "method": "get"
+    },
+    {
+      "name": "csrf-form",
+      "desc": "CSRF 表单校验",
+      "signal": "(?i)<form[^>]*method=[\\\"']?post",
+      "action": "csrf",
+      "method": "post"
+    }
+  ]
+}
