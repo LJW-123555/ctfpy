@@ -1,0 +1,11 @@
+.git
+.gitignore
+.github
+docs
+*.gif
+__pycache__
+*.pyc
+.venv
+venv
+.mocklab
+runs
