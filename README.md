@@ -18,6 +18,10 @@
 
 <img src="docs/demo.gif" width="900" alt="python ctf.py selftest - every hit is backed by a hard oracle, 13/13 checks pass">
 
+<br>
+
+**[Why AI pentest agents lie about success](docs/why-agents-lie.md)** — the design note behind every check in this repo.
+
 </div>
 
 ---

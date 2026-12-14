@@ -4,6 +4,8 @@
 
 <img src="docs/demo.gif" width="900" alt="python ctf.py selftest —— 每个命中都有硬判据，13/13 通过">
 
+**[为什么 AI 渗透 agent 总在谎报成功](docs/why-agents-lie.md)** —— 本仓库每个检测器背后的判据设计。
+
 `ctfkit` 原来是一堆 bash 脚本，只能在 Kali 里用。这份是纯 Python 重写：
 **不依赖 Kali、不需要 shell、不需要外网**，Windows + PyCharm 打开即跑。
 
