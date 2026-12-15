@@ -135,6 +135,7 @@ Claude Desktop 的 `claude_desktop_config.json`（或直接 `ctfpy connect --cli
 - VS Code：`{"servers": {"ctfpy": {"command": "ctfpy-mcp", "args": []}}}` 写进 `.vscode/mcp.json`
 - Codex：`[mcp_servers.ctfpy]` + `command = "ctfpy-mcp"` 写进 config.toml
 - Claude Code：`claude mcp add ctfpy -- ctfpy-mcp`
+- Trae CN（国内版）：用户配置目录的 `User/mcp.json` 写同一个 `mcpServers` 块（`ctfpy connect --client trae-cn` 可直接打印），自定义智能体提示词与完整步骤见 [docs/trae-cn.md](docs/trae-cn.md)
 
 MCP 层的能力：
 - **Prompts**：9 份技能手册（`ctf-workflow` / `ctf-sqli` / `ctf-lfi` / `ctf-cmdi` / `ctf-xss` / `ctf-ssrf-redirect` / `ctf-upload` / `ctf-csrf` / `ctf-verdict`），`prompts/list` / `prompts/get` 即可加载

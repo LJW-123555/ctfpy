@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 
 CLIENTS = (
-    "generic", "claude-desktop", "claude-code", "cursor", "vscode", "codex", "dsh",
+    "generic", "claude-desktop", "claude-code", "cursor", "vscode", "codex", "dsh", "trae-cn",
 )
 
 

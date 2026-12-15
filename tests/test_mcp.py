@@ -313,6 +313,10 @@ def test_cli_connect_and_skills():
     codex = subprocess.run([PYTHON, "-m", "ctfpy", "connect", "--client", "codex"],
                            capture_output=True, text=True, timeout=30, env=env)
     assert "[mcp_servers.ctfpy]" in codex.stdout and 'command = "ctfpy-mcp"' in codex.stdout
+    trae = subprocess.run([PYTHON, "-m", "ctfpy", "connect", "--client", "trae-cn"],
+                          capture_output=True, text=True, timeout=30, env=env)
+    assert trae.returncode == 0, trae.stderr
+    assert json.loads(trae.stdout)["mcpServers"]["ctfpy"]["command"] == "ctfpy-mcp", trae.stdout
     skills = subprocess.run([PYTHON, "-m", "ctfpy", "skills"],
                             capture_output=True, text=True, timeout=30, env=env)
     assert skills.returncode == 0 and "ctf-sqli" in skills.stdout, skills.stdout

@@ -118,6 +118,8 @@ ctfpy connect --client claude-code      # claude mcp add ctfpy -- ctfpy-mcp
 
 The same block works for **Claude Desktop**, **Cursor**, **VS Code**, **Cline**, **Continue**, and any other stdio MCP client. Pass `--proxy` or env `CTF_PROXY` if you need an egress proxy.
 
+**Trae CN** users: see [docs/trae-cn.md](docs/trae-cn.md) for the `mcp.json` location, the Windows absolute-path config, and a ready-made custom agent prompt (`ctfpy-pentest`).
+
 Beyond tools, the server also exposes:
 
 - **Prompts (`prompts/list` / `prompts/get`)** — 9 skill playbooks, one per challenge class (`ctf-workflow`, `ctf-sqli`, `ctf-lfi`, `ctf-cmdi`, `ctf-xss`, `ctf-ssrf-redirect`, `ctf-upload`, `ctf-csrf`, `ctf-verdict`), each listing the tools and predicates for that class.

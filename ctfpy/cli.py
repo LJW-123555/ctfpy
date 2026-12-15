@@ -244,7 +244,7 @@ def main(argv: list[str] | None = None) -> int:
     p_cn = sub.add_parser("connect", help="打印把 ctfpy 接进 agent 的 MCP 配置")
     p_cn.add_argument("--client", default="generic",
                       choices=["generic", "claude-desktop", "claude-code",
-                               "cursor", "vscode", "codex", "dsh"])
+                               "cursor", "vscode", "codex", "dsh", "trae-cn"])
 
     ap.add_argument("--proxy", default=None, help="强制走代理，如 http://127.0.0.1:7890")
     args = ap.parse_args(argv)
