@@ -12,8 +12,8 @@
 - 只用标准库（urllib / sqlite3 / json / re），`requirements.txt` 是空的
 - 每个检测器独立可跑，断点调试方便
 - 题型规则在 `veriweb/data/patterns.json`，加题不改代码
-- 自带 **MCP server**（`veriweb-mcp`）：23 个工具 + 9 份技能手册（prompts / resources / `ctf_skill`），可直接挂给 Claude Desktop / Cursor / Cline / Codex
-- 内置 **143 工具外部军火库**（由 HexStrike AI 逆向提取到 `veriweb/data/arsenal.json`）：`ctf_arsenal` 检索、`ctf_ext_run` 本地 argv 执行、`ctf_ext_forward` 转发到 HexStrike 服务
+- 自带 **MCP server**（`veriweb-mcp`）：20 个工具 + 10 份技能手册（prompts / resources / `ctf_skill`），可直接挂给 Claude Desktop / Cursor / Cline / Codex
+- **HexStrike AI 以技能手册接入**：加载 `ctf-hexstrike` 技能，按手册启动独立的 HexStrike MCP/HTTP 服务做重扫描，再用 veriweb 的硬判据检测器复核结果
 
 ## 目录
 
@@ -24,12 +24,11 @@ veriweb/
 ├─ mcp.py               MCP 兼容入口（等价 veriweb-mcp）
 ├─ mock_lab.py          靶场 1 兼容入口：登录注入 / 商城 / 文件包含
 ├─ mock_lab2.py         靶场 2 兼容入口：XSS / 命令注入 / 重定向 / SSRF / 上传 / 下载 / CSRF
-├─ tests/test_mcp.py    MCP 协议端到端测试（9 项，纯标准库）
+├─ tests/test_mcp.py    MCP 协议端到端测试（8 项，纯标准库）
 ├─ Dockerfile           容器入口 python -m veriweb.mcp_server
 └─ veriweb/
    ├─ __main__.py     python -m veriweb
-   ├─ mcp_server.py  23 个 MCP tools + JSON-RPC 传输 + 校验 + {hit, evidence, flags}
-   ├─ arsenal.py     外部军火库：veriweb/data/arsenal.json 检索 + 本地 argv 执行 + HexStrike 转发
+   ├─ mcp_server.py  20 个 MCP tools + JSON-RPC 传输 + 校验 + {hit, evidence, flags}
    ├─ skills.py      技能手册加载（frontmatter markdown）
    ├─ connect.py     生成各客户端的 MCP 配置
    ├─ cli.py         子命令（go/solve/sqlx/... + mcp/skills/connect）
@@ -51,7 +50,7 @@ veriweb/
    ├─ plant.py     往靶场种 flag，再用漏洞取回（自证链路）
    ├─ solve.py     模式库驱动编排
    ├─ data/patterns.json  模式库：signal -> action
-   ├─ skills/*.md  9 份技能手册（工作流 / SQLi / LFI / CMDi / XSS / SSRF / 上传 / CSRF / 判据）
+   ├─ skills/*.md  10 份技能手册（工作流 / SQLi / LFI / CMDi / XSS / SSRF / 上传 / CSRF / 判据 / HexStrike AI）
    └─ labs/        内置靶场（mock_lab / mock_lab2）
 ```
 
@@ -95,8 +94,6 @@ PyCharm：`Open` 选 `veriweb` 目录 → 解释器 3.10+ → 右键 `ctf.py` Ru
 | `mcp` | 启动 MCP stdio server（给 agent 用） |
 | `skills [名字]` | 列出 / 查看技能手册 |
 | `connect --client <客户端>` | 打印各客户端可粘贴的 MCP 配置（generic/claude-desktop/claude-code/cursor/vscode/codex/dsh/trae-cn） |
-| `arsenal [query] [-c 分类] [--available] [--json]` | 检索 143 个外部工具目录（名称/分类/参数/endpoint/本地二进制） |
-| `ext <工具名> [参数...]` | 本地执行目录中的外部工具（argv 直传，不走 shell；`hit` 只在发现 flag 时为真） |
 
 ## 各类型怎么判定的（不是"发个包就算"，都有硬判据）
 
@@ -118,7 +115,7 @@ PyCharm：`Open` 选 `veriweb` 目录 → 解释器 3.10+ → 右键 `ctf.py` Ru
 
 ```powershell
 pip install veriweb                   # 安装包，同时安装 veriweb-mcp 命令
-veriweb-mcp                           # stdio server，23 个 tools + 9 个 prompt + 4 个 resource
+veriweb-mcp                           # stdio server，20 个 tools + 10 个 prompt + 3 个 resource
 python -m veriweb mcp                 # 不安装也能直接跑
 ```
 
@@ -140,8 +137,8 @@ Claude Desktop 的 `claude_desktop_config.json`（或直接 `veriweb connect --c
 - Trae CN（国内版）：用户配置目录的 `User/mcp.json` 写同一个 `mcpServers` 块（`veriweb connect --client trae-cn` 可直接打印），自定义智能体提示词与完整步骤见 [docs/trae-cn.md](docs/trae-cn.md)
 
 MCP 层的能力：
-- **Prompts**：9 份技能手册（`ctf-workflow` / `ctf-sqli` / `ctf-lfi` / `ctf-cmdi` / `ctf-xss` / `ctf-ssrf-redirect` / `ctf-upload` / `ctf-csrf` / `ctf-verdict`），`prompts/list` / `prompts/get` 即可加载
-- **Resources**：`veriweb://patterns`、`veriweb://arsenal`、`veriweb://skills`、`veriweb://skills/<name>`
+- **Prompts**：10 份技能手册（`ctf-workflow` / `ctf-sqli` / `ctf-lfi` / `ctf-cmdi` / `ctf-xss` / `ctf-ssrf-redirect` / `ctf-upload` / `ctf-csrf` / `ctf-verdict` / `ctf-hexstrike`），`prompts/list` / `prompts/get` 即可加载
+- **Resources**：`veriweb://patterns`、`veriweb://skills`、`veriweb://skills/<name>`
 - **`ctf_skill` 工具**：只支持 tools 的客户端也能拿手册正文
 - 协议版本 2025-06-18 / 2025-03-26 / 2024-11-05 自动协商；每个工具带 `title`、`annotations`、`outputSchema`，返回 `structuredContent` + JSON 文本
 
@@ -158,6 +155,14 @@ agent 调一个 tool 拿到的是结构化结论，不是一屏需要它自己�
 ```
 
 `hit` 是 agent 可以直接分支的布尔值，`evidence` 是写报告能直接引用的理由。
+
+## HexStrike AI 技能手册
+
+HexStrike AI 以**技能手册**的方式接入，而不是 veriweb 的外部工具目录：
+
+- 加载：`ctf_skill(name="ctf-hexstrike")`，或 MCP `prompts/get` / 资源 `veriweb://skills/ctf-hexstrike`
+- 手册：见 [veriweb/skills/ctf-hexstrike.md](veriweb/skills/ctf-hexstrike.md)
+- 用法：独立启动 [HexStrike AI](https://github.com/0x4m4/hexstrike-ai) 的 MCP/HTTP 服务（默认 `http://127.0.0.1:8888`），把它当成外部扫描器使用；HexStrike 给出的候选结果必须再用 veriweb 的 `ctf_sqlx`、`ctf_lfi`、`ctf_cmdi`、`ctf_xss`、`ctf_ssrf`、`ctf_upload` 等硬判据检测器复核，只有 `hit: true` 且 `evidence` 非空才记为已确认。
 
 ## 和 bash 版比，修掉的坑
 
@@ -331,7 +336,7 @@ XSS、命令注入、重定向、SSRF、下载、上传、CSRF 各跑一遍，�
 MCP 协议本身也有一层测试：
 
 ```powershell
-python tests/test_mcp.py            # 9 项端到端测试（握手 / 23 tools / prompts / resources / 军火库 / 并发 / 错误路径）
+python tests/test_mcp.py            # 8 项端到端测试（握手 / 20 tools / prompts / resources / 并发 / 错误路径）
 pytest tests/test_mcp.py -q
 python -m pip wheel . --no-deps --no-build-isolation -w dist   # 构建 wheel
 ```

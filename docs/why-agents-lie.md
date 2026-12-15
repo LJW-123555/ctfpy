@@ -168,4 +168,4 @@ If a tool cannot state the exact predicate that would prove it wrong, it is not 
 
 ---
 
-*veriweb is a CTF web automation tool built on this principle — zero dependencies, 23 MCP tools + 9 skill playbooks + a 143-tool HexStrike-derived external arsenal, every verdict backed by a hard oracle. `python ctf.py selftest` runs 13 checks against a local lab and prints a scoreboard; the current release is 13/13. Source: [github.com/LJW-123555/veriweb](https://github.com/LJW-123555/veriweb).*
+*veriweb is a CTF web automation tool built on this principle — zero dependencies, 20 MCP tools + 10 skill playbooks (including the HexStrike AI integration playbook), every verdict backed by a hard oracle. `python ctf.py selftest` runs 13 checks against a local lab and prints a scoreboard; the current release is 13/13. Source: [github.com/LJW-123555/veriweb](https://github.com/LJW-123555/veriweb).*

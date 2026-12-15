@@ -61,7 +61,7 @@ veriweb connect --client generic      # {"mcpServers": {"veriweb": {...}}}
 veriweb connect --client trae-cn      # 同上，语义化别名
 ```
 
-保存后重启 Trae CN（或断开重连该 MCP 服务）。在 MCP 面板看到 `veriweb` 为 connected、工具列表含 `ctf_selftest`、`ctf_recon`、`ctf_go`、`ctf_sqlx`、`ctf_lfi`、`ctf_cmdi`、`ctf_xss`、`ctf_ssrf` 等 23 个工具（含 `ctf_arsenal`、`ctf_ext_run`、`ctf_ext_forward`），即为接入成功。Trae 的本地 MCP 日志一般位于：
+保存后重启 Trae CN（或断开重连该 MCP 服务）。在 MCP 面板看到 `veriweb` 为 connected、工具列表含 `ctf_selftest`、`ctf_recon`、`ctf_go`、`ctf_sqlx`、`ctf_lfi`、`ctf_cmdi`、`ctf_xss`、`ctf_ssrf` 等 20 个工具，即为接入成功。Trae 的本地 MCP 日志一般位于：
 
 ```
 %APPDATA%\Trae CN\logs\<日期时间>\window1\mcp-servers-host.log
@@ -70,7 +70,7 @@ veriweb connect --client trae-cn      # 同上，语义化别名
 正常会看到：
 
 ```
-[veriweb mcp] 1.3.0 | 23 tools | 9 skills | protocols 2025-06-18, 2025-03-26, 2024-11-05
+[veriweb mcp] 1.4.0 | 20 tools | 10 skills | protocols 2025-06-18, 2025-03-26, 2024-11-05
 MCPServerManager#start Connected.
 ```
 
@@ -89,7 +89,7 @@ MCPServerManager#start Connected.
 | 名称 | `veriweb 渗透助手` |
 | 英文标识名 | `veriweb-pentest` |
 | 何时调用 | 见下方「何时调用」 |
-| 工具 | 勾选 MCP → `veriweb`（23 个工具） |
+| 工具 | 勾选 MCP → `veriweb`（20 个工具） |
 
 ### 提示词（复制到「提示词」框）
 
@@ -98,11 +98,9 @@ MCPServerManager#start Connected.
 
 【工具与技能】
 - ctf_selftest：自检 MCP 工具在线（每次会话第一步）。
-- ctf_skill：加载技能手册（ctf-workflow / ctf-verdict / ctf-sqli / ctf-lfi / ctf-cmdi / ctf-xss / ctf-ssrf-redirect / ctf-upload / ctf-csrf）。
+- ctf_skill：加载技能手册（ctf-workflow / ctf-verdict / ctf-sqli / ctf-lfi / ctf-cmdi / ctf-xss / ctf-ssrf-redirect / ctf-upload / ctf-csrf / ctf-hexstrike）。
 - ctf_patterns：列出题型规则与可用 payload 模式。
-- ctf_arsenal：检索 143 个外部工具目录（HexStrike 逆向）；按名称/分类/是否本地可用过滤。
-- ctf_ext_run：本地执行目录中的外部工具（argv 直传，不走 shell；仅在输出命中 flag 时 hit=true，否则如实报告未命中并附 stdout 摘要）。
-- ctf_ext_forward：把目录中的工具调用转发到 HexStrike 服务（HEXSTRIKE_URL，默认 http://127.0.0.1:8888）。
+- HexStrike AI 通过 ctf-hexstrike 技能使用：若已单独启动 HexStrike MCP/HTTP 服务，按手册调用其扫描工具，再用 veriweb 检测器复核证据。
 - ctf_doctor：目标连通性与环境诊断。
 - ctf_recon：指纹、表单、参数、HTML 注释源码、泄露线索收集。
 - ctf_hub：按原理索引题型并给出对应工具。
@@ -128,7 +126,7 @@ MCPServerManager#start Connected.
 
 ## 4. 验证清单
 
-1. MCP 面板：`veriweb` 为 connected，工具数 23。
+1. MCP 面板：`veriweb` 为 connected，工具数 20。
 2. 对话中让它执行 `ctf_selftest`：应返回 13/13 PASS（本地靶场自检，不碰外网）。
 3. 给它一个授权靶场 URL 走一遍 `ctf_recon` → `ctf_hub` → 专用 detector，确认它对 hit=false 的结果明确报「未确认」。
 
@@ -136,5 +134,5 @@ MCPServerManager#start Connected.
 
 - Windows 11 + Trae CN，Python 3.12。
 - `mcp.json` 使用解释器绝对路径 `"command": "C:\\Program Files\\Python312\\python.exe"`、`"args": ["-m", "veriweb.mcp_server"]` 连接成功。
-- MCP 日志确认握手：`[veriweb mcp] 1.3.0 | 23 tools | 9 skills | protocols 2025-06-18, 2025-03-26, 2024-11-05`。
+- MCP 日志确认握手：`[veriweb mcp] 1.4.0 | 20 tools | 10 skills | protocols 2025-06-18, 2025-03-26, 2024-11-05`。
 - 首次创建智能体时因用户级代理变量指向未启动的本地代理，Trae 内部请求超时导致创建未保存；清除无效代理后重建成功。

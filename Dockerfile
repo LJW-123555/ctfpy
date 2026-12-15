@@ -1,7 +1,7 @@
 FROM python:3.12-slim
 
 LABEL org.opencontainers.image.title="veriweb" \
-      org.opencontainers.image.description="Verifiable CTF web automation MCP server for AI agents - 23 tools + skill playbooks, every hit backed by a hard evidence predicate" \
+      org.opencontainers.image.description="Verifiable CTF web automation MCP server for AI agents - 20 tools + 10 skill playbooks, every hit backed by a hard evidence predicate" \
       org.opencontainers.image.source="https://github.com/LJW-123555/veriweb" \
       org.opencontainers.image.licenses="MIT"
 

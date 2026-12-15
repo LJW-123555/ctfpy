@@ -164,12 +164,13 @@ def test_tool_manifest_and_annotations():
         res = c.request("tools/list", {})
         tools = res["result"]["tools"]
         names = {t["name"] for t in tools}
-        assert len(tools) == 23, names
+        assert len(tools) == 20, names
         assert "ctf_pikachu" not in names, "pikachu scorecard should be removed"
+        for removed in ("ctf_arsenal", "ctf_ext_run", "ctf_ext_forward"):
+            assert removed not in names, f"{removed} should be a skill, not an MCP tool"
         for must in ("ctf_selftest", "ctf_recon", "ctf_skill", "ctf_patterns",
                      "ctf_sqlx", "ctf_lfi", "ctf_cmdi", "ctf_xss", "ctf_ssrf",
-                     "ctf_redir", "ctf_upload", "ctf_download", "ctf_csrf",
-                     "ctf_arsenal", "ctf_ext_run", "ctf_ext_forward"):
+                     "ctf_redir", "ctf_upload", "ctf_download", "ctf_csrf"):
             assert must in names, must
         for t in tools:
             assert t.get("title"), t["name"]
@@ -184,33 +185,6 @@ def test_tool_manifest_and_annotations():
         c.close()
 
 
-def test_arsenal_catalog_and_external_errors():
-    c = MCPClient()
-    try:
-        _initialize(c)
-        res = c.request("tools/call", {"name": "ctf_arsenal", "arguments": {"limit": 0}})
-        sc = res["result"]["structuredContent"]
-        assert sc["hit"] is True and sc["returned"]["total"] == 143, sc
-        assert sc["returned"]["matched"] == 143
-        assert len(sc["returned"]["tools"]) == 143
-        assert sc["returned"]["categories"]["web-vuln"] == 15
-        nm = c.request("tools/call", {"name": "ctf_arsenal", "arguments": {"query": "nmap_scan"}})
-        one = nm["result"]["structuredContent"]["returned"]["tools"][0]
-        assert one["name"] == "nmap_scan" and one["params"], one
-        wv = c.request("tools/call", {"name": "ctf_arsenal", "arguments": {"category": "web-vuln"}})
-        assert wv["result"]["structuredContent"]["returned"]["matched"] == 15
-        bad = c.request("tools/call", {"name": "ctf_ext_run", "arguments": {"tool": "no_such_tool"}})
-        assert bad["result"]["isError"] is True
-        assert "unknown tool" in bad["result"]["structuredContent"]["error"]
-        bf = c.request("tools/call", {"name": "ctf_ext_forward", "arguments": {"tool": "no_such_tool"}})
-        assert bf["result"]["isError"] is True
-        rr = c.request("resources/read", {"uri": "veriweb://arsenal"})
-        data = json.loads(rr["result"]["contents"][0]["text"])
-        assert data["total"] == 143 and len(data["tools"]) == 143
-    finally:
-        c.close()
-
-
 def test_skill_and_pattern_resources():
     c = MCPClient()
     try:
@@ -218,11 +192,14 @@ def test_skill_and_pattern_resources():
         # prompts
         pl = c.request("prompts/list", {})
         prompts = {p["name"] for p in pl["result"]["prompts"]}
-        assert {"ctf-workflow", "ctf-sqli", "ctf-verdict"} <= prompts, prompts
-        assert len(prompts) == 9, prompts
+        assert {"ctf-workflow", "ctf-sqli", "ctf-verdict", "ctf-hexstrike"} <= prompts, prompts
+        assert len(prompts) == 10, prompts
         pg = c.request("prompts/get", {"name": "ctf-sqli"})
         text = pg["result"]["messages"][0]["content"]["text"]
         assert "ctf_sqlx" in text and "SQL" in text, text[:200]
+        hx = c.request("prompts/get", {"name": "ctf-hexstrike"})
+        hx_text = hx["result"]["messages"][0]["content"]["text"]
+        assert "hexstrike_mcp.py" in hx_text and "MCP" in hx_text, hx_text[:200]
         bad = c.request("prompts/get", {"name": "nope"})
         assert bad.get("error", {}).get("code") == -32602, bad
 
@@ -230,7 +207,7 @@ def test_skill_and_pattern_resources():
         rl = c.request("resources/list", {})
         uris = {x["uri"] for x in rl["result"]["resources"]}
         assert "veriweb://patterns" in uris and "veriweb://skills" in uris, uris
-        assert "veriweb://arsenal" in uris, uris
+        assert "veriweb://arsenal" not in uris, uris
         rt = c.request("resources/templates/list", {})
         templates = {t["uriTemplate"] for t in rt["result"]["resourceTemplates"]}
         assert "veriweb://skills/{name}" in templates, templates
@@ -240,6 +217,8 @@ def test_skill_and_pattern_resources():
         assert len(pats) == 13, len(pats)
         sk = c.request("resources/read", {"uri": "veriweb://skills/ctf-lfi"})
         assert "php://filter" in sk["result"]["contents"][0]["text"]
+        hs = c.request("resources/read", {"uri": "veriweb://skills/ctf-hexstrike"})
+        assert "HexStrike" in hs["result"]["contents"][0]["text"]
         miss = c.request("resources/read", {"uri": "veriweb://skills/nope"})
         assert miss.get("error", {}).get("code") == -32002, miss
 
@@ -249,7 +228,7 @@ def test_skill_and_pattern_resources():
         assert sc["hit"] is True and "CTFXOK9" in sc["returned"]["body"], sc
         assert tk["result"]["isError"] is False, tk
         ls = c.request("tools/call", {"name": "ctf_skill", "arguments": {}})
-        assert len(ls["result"]["structuredContent"]["returned"]["skills"]) == 9
+        assert len(ls["result"]["structuredContent"]["returned"]["skills"]) == 10
         tp = c.request("tools/call", {"name": "ctf_patterns", "arguments": {}})
         assert len(tp["result"]["structuredContent"]["returned"]["patterns"]) == 13
     finally:
@@ -328,7 +307,7 @@ def test_clean_exit_on_eof_and_version_flag():
     out = subprocess.run([PYTHON, "-m", "veriweb.mcp_server", "--version"],
                          capture_output=True, text=True, timeout=30)
     assert out.returncode == 0 and out.stdout.strip().startswith("veriweb"), out
-    assert "1.3.0" in out.stdout, out
+    assert "1.4.0" in out.stdout, out
 
 
 def test_cli_connect_and_skills():
@@ -350,6 +329,7 @@ def test_cli_connect_and_skills():
     skills = subprocess.run([PYTHON, "-m", "veriweb", "skills"],
                             capture_output=True, text=True, timeout=30, env=env)
     assert skills.returncode == 0 and "ctf-sqli" in skills.stdout, skills.stdout
+    assert "ctf-hexstrike" in skills.stdout, skills.stdout
 
     # `python -m veriweb mcp` is the same stdio server as `python -m veriweb.mcp_server`
     proc = subprocess.Popen([PYTHON, "-m", "veriweb", "mcp"],
@@ -374,7 +354,6 @@ def test_cli_connect_and_skills():
 TESTS = [
     test_handshake_and_protocol_negotiation,
     test_tool_manifest_and_annotations,
-    test_arsenal_catalog_and_external_errors,
     test_skill_and_pattern_resources,
     test_error_paths_and_batch,
     test_doctor_on_closed_port_returns_structured_verdict,

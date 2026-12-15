@@ -6,7 +6,7 @@
 
 <sub>English · [简体中文](README.zh.md)</sub>
 
-23 MCP tools · 9 skill playbooks · 143-tool external arsenal · zero Python dependencies · every verdict backed by a hard evidence predicate
+20 MCP tools · 10 skill playbooks · zero Python dependencies · every verdict backed by a hard evidence predicate
 
 [![MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/)
@@ -122,7 +122,7 @@ The same block works for **Claude Desktop**, **Cursor**, **VS Code**, **Cline**,
 
 Beyond tools, the server also exposes:
 
-- **Prompts (`prompts/list` / `prompts/get`)** — 9 skill playbooks, one per challenge class (`ctf-workflow`, `ctf-sqli`, `ctf-lfi`, `ctf-cmdi`, `ctf-xss`, `ctf-ssrf-redirect`, `ctf-upload`, `ctf-csrf`, `ctf-verdict`), each listing the tools and predicates for that class.
+- **Prompts (`prompts/list` / `prompts/get`)** — 10 skill playbooks, one per challenge class (`ctf-workflow`, `ctf-sqli`, `ctf-lfi`, `ctf-cmdi`, `ctf-xss`, `ctf-ssrf-redirect`, `ctf-upload`, `ctf-csrf`, `ctf-verdict`, `ctf-hexstrike`), each listing the tools and predicates for that class.
 - **Resources (`resources/list` / `resources/read`)** — `veriweb://patterns`, `veriweb://skills`, `veriweb://skills/<name>`.
 - **`ctf_skill`** — the same playbooks as a tool, so clients that only support tools can load them too.
 - **Protocol negotiation** — 2025-06-18 / 2025-03-26 / 2024-11-05, tool annotations (`readOnlyHint` / `openWorldHint`), per-tool `outputSchema`, and `structuredContent` + JSON text on every tool call.
@@ -138,7 +138,7 @@ agent: ctf_download(url, param="file")       → reads /flag on the confirmed pr
 
 Note the second line: `hit: false` is as useful as `hit: true`. Most automation tools never tell you "clean" — they just keep firing payloads.
 
-## The 23 tools
+## The 20 tools
 
 | Tool | Covers |
 |---|---|
@@ -162,20 +162,15 @@ Note the second line: `hit: false` is as useful as `hit: true`. Most automation 
 | `ctf_doctor` | Connectivity triage: DNS → TCP → proxy env → HTTP, 5s |
 | `ctf_skill` | Load a skill playbook (e.g. `ctf_sqli` workflow) — same content as the prompts |
 | `ctf_patterns` | Inspect the pattern library (`veriweb/data/patterns.json`) used by `ctf_solve` |
-| `ctf_arsenal` | Search the 143-tool HexStrike-derived external arsenal (`query` / `category` / `available_only`) |
-| `ctf_ext_run` | Run a catalogued external tool locally as an argv list (no shell); `hit` only when a flag is found |
-| `ctf_ext_forward` | Forward a catalogued tool call to a HexStrike server (`HEXSTRIKE_URL`, default `http://127.0.0.1:8888`) |
 
-## External arsenal (HexStrike, 143 tools)
+## HexStrike AI skill playbook
 
-`veriweb/data/arsenal.json` catalogues 143 callable tools reverse-engineered from
-[HexStrike AI](https://github.com/0x4m4/hexstrike-ai)'s MCP module into 11
-categories: 85 ship a local CLI binary, and all 143 have a HexStrike HTTP
-endpoint (58 are endpoint-only) for forwarding to a running HexStrike server. The catalogue is data, not code, so
-adding a tool is a JSON edit. Local execution is an argv exec with a timeout
-and never goes through a shell. `hit` is true only when the output matches the
-flag predicate; stdout without a flag is reported honestly with a warning.
-Details: [docs/hexstrike-arsenal.md](docs/hexstrike-arsenal.md).
+HexStrike AI is integrated as a **skill** rather than as a set of veriweb tools. Load it with
+`ctf_skill(name="ctf-hexstrike")` (or `prompts/get` / `veriweb://skills/ctf-hexstrike`). The
+playbook explains how to run the separate [HexStrike AI](https://github.com/0x4m4/hexstrike-ai)
+MCP/HTTP server for heavy reconnaissance and scanners, then feed candidate endpoints and
+parameters into veriweb's evidence-based detectors (`ctf_sqlx`, `ctf_lfi`, `ctf_cmdi`, ...).
+See [veriweb/skills/ctf-hexstrike.md](veriweb/skills/ctf-hexstrike.md).
 
 ## Why `hub` matters more than the rest
 
@@ -228,7 +223,7 @@ Use them too. They're excellent at what they do, and `veriweb` is not trying to 
 
 ```bash
 python -m veriweb selftest          # 13-case detector regression, in-process labs
-python tests/test_mcp.py          # 9 end-to-end MCP protocol tests (stdlib only)
+python tests/test_mcp.py          # 8 end-to-end MCP protocol tests (stdlib only)
 pytest tests/test_mcp.py -q       # the same under pytest
 python -m pip wheel . --no-deps --no-build-isolation -w dist   # build the wheel
 ```
@@ -238,10 +233,8 @@ python -m pip wheel . --no-deps --no-build-isolation -w dist   # build the wheel
 ```
 veriweb/
 ├── __main__.py              python -m veriweb
-├── mcp_server.py            23 MCP tools + JSON-RPC transport + verdict shaping
-├── arsenal.py               external-tool catalogue: local argv exec + HexStrike forwarding
-├── data/arsenal.json        143-tool HexStrike-derived catalogue (11 categories)
-├── cli.py                   CLI dispatch (go/solve/sqlx/... + mcp/skills/connect/arsenal/ext)
+├── mcp_server.py            20 MCP tools + JSON-RPC transport + verdict shaping
+├── cli.py                   CLI dispatch (go/solve/sqlx/... + mcp/skills/connect)
 ├── skills.py                skill playbook loader (frontmatter markdown)
 ├── connect.py               MCP client config generator
 ├── web.py                   HTTP session: cookies, soft-404 baseline, strip_param, proxy control
@@ -251,7 +244,7 @@ veriweb/
 ├── hub.py                   path-agnostic crawl → per-parameter evidence probing
 ├── selftest.py              in-process lab + 13-case regression
 ├── data/patterns.json       pattern library (non-code extensibility)
-├── skills/*.md              9 skill playbooks (prompts / resources / ctf_skill)
+├── skills/*.md              10 skill playbooks (prompts / resources / ctf_skill)
 ├── labs/                    bundled mock labs (mock_lab, mock_lab2)
 └── ...                      detectors
 ```
