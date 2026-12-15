@@ -168,4 +168,4 @@ If a tool cannot state the exact predicate that would prove it wrong, it is not 
 
 ---
 
-*ctfpy is a CTF web automation tool built on this principle — 22 subcommands, zero dependencies, 19 MCP tools, every verdict backed by a hard oracle. `python ctf.py selftest` runs 13 checks against a local lab and prints a scoreboard; the current release is 13/13. Source: [github.com/LJW-123555/ctfpy](https://github.com/LJW-123555/ctfpy).*
+*ctfpy is a CTF web automation tool built on this principle — 22 subcommands, zero dependencies, 21 MCP tools + 9 skill playbooks, every verdict backed by a hard oracle. `python ctf.py selftest` runs 13 checks against a local lab and prints a scoreboard; the current release is 13/13. Source: [github.com/LJW-123555/ctfpy](https://github.com/LJW-123555/ctfpy).*

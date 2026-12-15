@@ -12,15 +12,22 @@ LLM 打 Web 题的通病是「看着像成功就报成功」。ctfpy 的每个�
 
 协议
 ----
-JSON-RPC 2.0 over stdio，每行一条消息。支持：
-  initialize / notifications/initialized / tools/list / tools/call / ping
+JSON-RPC 2.0 over stdio，每行一条消息（MCP stdio transport，禁用 Content-Length 帧）。
+支持：
+  initialize / notifications/initialized / ping
+  tools/list / tools/call（带 annotations / outputSchema / structuredContent）
+  prompts/list / prompts/get（技能手册，每个技能一条 prompt）
+  resources/list / resources/templates/list / resources/read（patterns.json + 技能文档）
+协议版本协商：2025-06-18 / 2025-03-26 / 2024-11-05。
 
 用法
 ----
-  python mcp.py                       # 直接跑（Claude Desktop / Cursor 的 stdio server）
+  ctfpy-mcp                           # 安装后直接跑（pipx / uvx / pip install）
+  python -m ctfpy.mcp_server          # 免安装
+  python mcp.py                       # 仓库根目录兼容入口
   {
     "mcpServers": {
-      "ctfpy": {"command": "python", "args": ["F:/path/to/ctfpy/mcp.py"]}
+      "ctfpy": {"command": "ctfpy-mcp", "args": []}
     }
   }
 """
@@ -30,11 +37,26 @@ import io
 import json
 import re
 import sys
+import threading
 import traceback
+from concurrent.futures import ThreadPoolExecutor
+
+from . import __version__
 
 SERVER_NAME = "ctfpy"
-SERVER_VERSION = "1.0.0"
-PROTOCOL_VERSION = "2024-11-05"
+SERVER_VERSION = __version__
+SUPPORTED_PROTOCOL_VERSIONS = ("2025-06-18", "2025-03-26", "2024-11-05")
+PROTOCOL_VERSION = SUPPORTED_PROTOCOL_VERSIONS[0]
+INSTRUCTIONS = (
+    "ctfpy returns verifiable CTF web-testing verdicts. Call ctf_selftest once to prove the "
+    "toolchain, then ctf_recon on the target, then the focused detector for the parameter family "
+    "you found (ctf_sqlx / ctf_formsql / ctf_lfi / ctf_cmdi / ctf_xss / ctf_ssrf / ctf_redir / "
+    "ctf_upload / ctf_download / ctf_csrf / ctf_shop / ctf_webx) or the orchestrators ctf_go / "
+    "ctf_hub / ctf_solve. Every result carries a boolean `hit`, an `evidence` list and any `flags`: "
+    "report a finding only when hit=true and evidence is non-empty. Load the matching playbook via "
+    "prompts/get (or the ctf_skill tool): ctf-workflow, ctf-sqli, ctf-lfi, ctf-cmdi, ctf-xss, "
+    "ctf-ssrf-redirect, ctf-upload, ctf-csrf, ctf-verdict."
+)
 
 ANSI_RE = re.compile(r"\x1b\[[0-9;]*m")
 HIT_RE = re.compile(r"^\s*★\s*(.+?)\s*$", re.M)
@@ -50,18 +72,26 @@ def _norm_url(url: str) -> str:
     return url if url.startswith(("http://", "https://")) else "http://" + url
 
 
+_EXEC_LOCK = threading.Lock()
+
+
 def _run_captured(fn) -> tuple[object, str]:
-    """执行 fn，把一切 print 到 stdout 的内容收进字符串（MCP 的 stdout 只能走 JSON-RPC）。"""
-    buf = io.StringIO()
-    old = sys.stdout
-    sys.stdout = buf
-    try:
-        ret = fn()
-    except Exception:
-        ret = {"error": traceback.format_exc(limit=4)}
-    finally:
-        sys.stdout = old
-    return ret, buf.getvalue()
+    """执行 fn，把一切 print 到 stdout 的内容收进字符串（MCP 的 stdout 只能走 JSON-RPC）。
+
+    sys.stdout 是进程级全局对象，所以检测器执行必须串行化（_EXEC_LOCK），
+    否则并发 tools/call 的日志会串进别人的 buffer —— 读线程仍可即时响应 ping。
+    """
+    with _EXEC_LOCK:
+        buf = io.StringIO()
+        old = sys.stdout
+        sys.stdout = buf
+        try:
+            ret = fn()
+        except Exception:
+            ret = {"error": traceback.format_exc(limit=4)}
+        finally:
+            sys.stdout = old
+        return ret, buf.getvalue()
 
 
 def _verdict(tool: str, ret, log: str) -> dict:
@@ -263,8 +293,13 @@ def t_selftest(a: dict) -> dict:
     from .selftest import selftest
     ret, log = _run_captured(selftest)
     clean = ANSI_RE.sub("", log)
-    passed = len(re.findall(r"\bPASS\b", clean))
-    failed = len(re.findall(r"\bFAIL\b", clean))
+    m = re.search(r"合计\s+(\d+)/(\d+)\s+通过", clean)
+    if m:
+        passed, total = int(m.group(1)), int(m.group(2))
+        failed = total - passed
+    else:
+        passed = len(re.findall(r"\bPASS\b", clean))
+        failed = len(re.findall(r"\bFAIL\b", clean))
     v = _verdict("selftest", failed == 0 and passed > 0, log)
     v.update({"passed": passed, "failed": failed})
     return v
@@ -282,6 +317,63 @@ def t_pikachu(a: dict) -> dict:
         "fail": len(re.findall(r"\bFAIL\b", clean)),
     })
     return v
+
+
+def _plain_verdict(tool: str, hit: bool, returned, error: str | None = None,
+                   evidence: list[str] | None = None) -> dict:
+    return {
+        "tool": tool,
+        "hit": bool(hit),
+        "evidence": evidence or [],
+        "flags": [],
+        "warnings": [],
+        "returned": returned,
+        "error": error,
+        "stdout": "",
+    }
+
+
+def t_skill(a: dict) -> dict:
+    """加载技能手册：不带 name 返回目录，带 name 返回该技能全文与推荐工具。"""
+    from .skills import get_skill, list_skills
+    name = (a.get("name") or "").strip()
+    if not name:
+        skills = [
+            {"name": s["name"], "title": s["title"], "description": s["description"],
+             "tools": s["tools"]}
+            for s in list_skills()
+        ]
+        return _plain_verdict(
+            "skill", bool(skills),
+            {"skills": skills},
+            error=None if skills else "no skill playbooks found",
+            evidence=[f"{len(skills)} skill playbooks available"],
+        )
+    s = get_skill(name)
+    if not s:
+        available = [x["name"] for x in list_skills()]
+        return _plain_verdict("skill", False, {"available": available},
+                              error=f"unknown skill: {name}")
+    return _plain_verdict(
+        "skill", True,
+        {"name": s["name"], "title": s["title"], "description": s["description"],
+         "tools": s["tools"], "body": s["body"]},
+        evidence=[s["description"] or s["name"]],
+    )
+
+
+def t_patterns(a: dict) -> dict:
+    """列出模式库（patterns.json）里所有 signal -> action 规则。"""
+    from .solve import load_patterns
+    try:
+        pats = load_patterns()
+    except Exception as e:  # noqa: BLE001
+        return _plain_verdict("patterns", False, {}, error=f"{type(e).__name__}: {e}")
+    slim = [{k: p.get(k) for k in ("name", "desc", "signal", "action", "method") if p.get(k) is not None}
+            for p in pats]
+    return _plain_verdict("patterns", bool(slim), {"patterns": slim},
+                          evidence=[f"{len(slim)} pattern rules"],
+                          error=None if slim else "empty pattern library")
 
 
 TOOLS: dict[str, dict] = {
@@ -529,54 +621,291 @@ TOOLS: dict[str, dict] = {
             "required": ["url"],
         },
     },
+    "ctf_skill": {
+        "fn": t_skill,
+        "desc": "Load a ctfpy skill playbook. Call with no name to list every skill "
+                "(name, description, recommended tools); call with a name to get the full "
+                "step-by-step playbook (e.g. ctf-sqli, ctf-lfi, ctf-workflow, ctf-verdict).",
+        "schema": {
+            "type": "object",
+            "properties": {"name": {"type": "string", "description": "Skill name, e.g. ctf-sqli"}},
+        },
+    },
+    "ctf_patterns": {
+        "fn": t_patterns,
+        "desc": "List the pattern library (patterns.json): each rule maps a page signal regex "
+                "to an action (recon / sqlx / lfi / ...), used by ctf_solve.",
+        "schema": {"type": "object", "properties": {}},
+    },
 }
 
 
+TITLES = {
+    "ctf_selftest": "Self-test (13 cases)",
+    "ctf_recon": "Recon",
+    "ctf_go": "Full pipeline (go)",
+    "ctf_sqlx": "SQL injection (UNION / error / blind)",
+    "ctf_formsql": "Form concatenation SQL injection",
+    "ctf_lfi": "Local file inclusion",
+    "ctf_cmdi": "Command injection",
+    "ctf_xss": "Cross-site scripting (reflected)",
+    "ctf_ssrf": "Server-side request forgery",
+    "ctf_redir": "Open redirect",
+    "ctf_upload": "File upload bypass",
+    "ctf_download": "Arbitrary file download / traversal",
+    "ctf_csrf": "CSRF check",
+    "ctf_shop": "Numeric logic bypass (shop)",
+    "ctf_webx": "Misc web checks (SSTI / leaks / weak creds)",
+    "ctf_hub": "Path-agnostic surface sweep (hub)",
+    "ctf_solve": "Pattern-driven solve",
+    "ctf_doctor": "Connectivity triage",
+    "ctf_pikachu": "Pikachu benchmark scorecard",
+    "ctf_skill": "Load a skill playbook",
+    "ctf_patterns": "List the pattern library",
+}
+
+READ_ONLY_TOOLS = {"ctf_selftest", "ctf_skill", "ctf_patterns"}
+READ_ONLY_NET_TOOLS = {"ctf_recon", "ctf_doctor"}
+
+VERDICT_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "tool": {"type": "string"},
+        "hit": {"type": "boolean"},
+        "evidence": {"type": "array", "items": {"type": "string"}},
+        "flags": {"type": "array", "items": {"type": "string"}},
+        "warnings": {"type": "array", "items": {"type": "string"}},
+        "error": {"type": ["string", "null"]},
+        "stdout": {"type": "string"},
+        "returned": {},
+        "passed": {"type": "integer"},
+        "failed": {"type": "integer"},
+        "pass": {"type": "integer"},
+        "partial": {"type": "integer"},
+        "fail": {"type": "integer"},
+    },
+    "required": ["tool", "hit", "evidence", "flags", "warnings", "error", "stdout"],
+}
+
+
+def _annotations(name: str) -> dict:
+    if name in READ_ONLY_TOOLS:
+        return {"readOnlyHint": True, "destructiveHint": False,
+                "idempotentHint": True, "openWorldHint": False}
+    if name in READ_ONLY_NET_TOOLS:
+        return {"readOnlyHint": True, "destructiveHint": False,
+                "idempotentHint": True, "openWorldHint": True}
+    return {"readOnlyHint": False, "destructiveHint": False,
+            "idempotentHint": False, "openWorldHint": True}
+
+
 # --------------------------------------------------------------------------- #
-# JSON-RPC 传输
+# JSON-RPC 传输（MCP stdio：每行一条 JSON，stdout 只写协议消息）
 # --------------------------------------------------------------------------- #
+_WRITE_LOCK = threading.Lock()
+_OUT = None
+
+
 def _send(obj: dict) -> None:
-    sys.stdout.write(json.dumps(obj, ensure_ascii=False) + "\n")
-    sys.stdout.flush()
+    """线程安全地写一条 JSON-RPC 消息。始终写启动时捕获的真实 stdout：
+    检测器执行期间 sys.stdout 被临时替换成 StringIO，不能把响应写进那个 buffer。"""
+    out = _OUT if _OUT is not None else sys.stdout
+    line = json.dumps(obj, ensure_ascii=False) + "\n"
+    with _WRITE_LOCK:
+        out.write(line)
+        out.flush()
 
 
-def _ok(msg_id, result) -> None:
-    _send({"jsonrpc": "2.0", "id": msg_id, "result": result})
+def _ok(msg_id, result) -> dict:
+    return {"jsonrpc": "2.0", "id": msg_id, "result": result}
 
 
-def _err(msg_id, code: int, message: str) -> None:
-    _send({"jsonrpc": "2.0", "id": msg_id, "error": {"code": code, "message": message}})
+def _err(msg_id, code: int, message: str, data=None) -> dict:
+    err: dict = {"code": code, "message": message}
+    if data is not None:
+        err["data"] = data
+    return {"jsonrpc": "2.0", "id": msg_id, "error": err}
 
 
 def _tool_list() -> list[dict]:
     return [
-        {"name": name, "description": spec["desc"], "inputSchema": spec["schema"]}
+        {
+            "name": name,
+            "title": TITLES.get(name, name),
+            "description": spec["desc"],
+            "inputSchema": spec["schema"],
+            "outputSchema": VERDICT_SCHEMA,
+            "annotations": spec.get("annotations") or _annotations(name),
+        }
         for name, spec in TOOLS.items()
     ]
 
 
-def _tool_call(params: dict) -> dict:
+def _coerce_args(spec: dict, args: dict) -> tuple[dict, str | None]:
+    """按 inputSchema 做最小校验与类型归一，返回 (归一后参数, 错误信息)。"""
+    schema = spec.get("schema") or {}
+    props = schema.get("properties") or {}
+    out = dict(args)
+    missing = [k for k in schema.get("required", []) if out.get(k) is None or out.get(k) == ""]
+    if missing:
+        return out, f"missing required argument(s): {', '.join(missing)}"
+    for key, value in list(out.items()):
+        ps = props.get(key)
+        if not ps or value is None:
+            continue
+        want = ps.get("type")
+        try:
+            if want == "number" and not isinstance(value, (int, float)):
+                out[key] = float(value)
+            elif want == "integer" and not isinstance(value, bool):
+                out[key] = int(float(value))
+            elif want == "string" and not isinstance(value, str):
+                if isinstance(value, (dict, list)):
+                    return out, f"argument '{key}' must be a string"
+                out[key] = str(value)
+            elif want == "boolean" and not isinstance(value, bool):
+                out[key] = str(value).strip().lower() in ("1", "true", "yes")
+            elif want == "array" and isinstance(value, str):
+                out[key] = [x.strip() for x in value.split(",") if x.strip()]
+        except (TypeError, ValueError):
+            return out, f"argument '{key}' has invalid type for {want}"
+        enum = ps.get("enum")
+        if enum and out.get(key) not in enum:
+            return out, f"argument '{key}' must be one of: {', '.join(map(str, enum))}"
+    return out, None
+
+
+def _tool_call(params: dict) -> tuple[dict | None, str | None]:
+    """执行 tools/call，返回 (result, protocol_error)。
+    未知工具 / 参数非法 → protocol_error（JSON-RPC -32602）；工具执行出错自带 isError。"""
     name = params.get("name", "")
-    args = params.get("arguments") or {}
+    args = params.get("arguments")
+    if args is None:
+        args = {}
     spec = TOOLS.get(name)
     if not spec:
-        return {"content": [{"type": "text", "text": json.dumps(
-            {"error": f"unknown tool: {name}", "available": sorted(TOOLS)})}], "isError": True}
-    verdict = spec["fn"](args)
+        return None, f"unknown tool: {name}"
+    if not isinstance(args, dict):
+        return None, "tools/call arguments must be an object"
+    coerced, problem = _coerce_args(spec, args)
+    if problem:
+        return None, problem
+    try:
+        verdict = spec["fn"](coerced)
+    except Exception as e:  # noqa: BLE001
+        verdict = _plain_verdict(name, False, {}, error=f"{type(e).__name__}: {e}")
+    if not isinstance(verdict, dict):
+        verdict = _plain_verdict(name, bool(verdict), verdict)
     return {
         "content": [{"type": "text", "text": json.dumps(verdict, ensure_ascii=False, indent=2)}],
-        "isError": not verdict.get("hit", False) and bool(verdict.get("error")),
+        "structuredContent": verdict,
+        "isError": bool(verdict.get("error")),
+    }, None
+
+
+def _prompts() -> list[dict]:
+    from .skills import list_skills
+    return [
+        {"name": s["name"], "title": s["title"], "description": s["description"], "arguments": []}
+        for s in list_skills()
+    ]
+
+
+def _prompt_get(params: dict) -> dict | None:
+    from .skills import get_skill, render_prompt
+    name = params.get("name", "")
+    text = render_prompt(name)
+    if text is None:
+        return None
+    skill = get_skill(name) or {}
+    return {
+        "description": skill.get("description") or name,
+        "messages": [{"role": "user", "content": {"type": "text", "text": text}}],
     }
 
 
-def handle(msg: dict):
+def _resources() -> list[dict]:
+    from .skills import list_skills
+    out = [
+        {
+            "uri": "ctfpy://patterns",
+            "name": "patterns",
+            "title": "ctfpy pattern library (signal -> action)",
+            "description": "patterns.json: regex signals that map page features to detector actions",
+            "mimeType": "application/json",
+        },
+        {
+            "uri": "ctfpy://skills",
+            "name": "skills-index",
+            "title": "ctfpy skill playbooks index",
+            "description": "Every skill playbook with its recommended tools",
+            "mimeType": "text/markdown",
+        },
+    ]
+    for s in list_skills():
+        out.append({
+            "uri": f"ctfpy://skills/{s['name']}",
+            "name": s["name"],
+            "title": s["title"],
+            "description": s["description"],
+            "mimeType": "text/markdown",
+        })
+    return out
+
+
+def _resource_templates() -> list[dict]:
+    return [{
+        "uriTemplate": "ctfpy://skills/{name}",
+        "name": "skill-playbook",
+        "title": "ctfpy skill playbook",
+        "description": "A single skill playbook by name, e.g. ctfpy://skills/ctf-sqli",
+        "mimeType": "text/markdown",
+    }]
+
+
+def _read_resource(uri: str) -> dict | None:
+    from .skills import get_skill, list_skills
+    if uri == "ctfpy://patterns":
+        from .solve import default_patterns_path
+        with open(default_patterns_path(), encoding="utf-8") as f:
+            text = f.read()
+        return {"uri": uri, "mimeType": "application/json", "text": text}
+    if uri == "ctfpy://skills":
+        rows = [
+            f"- **{s['name']}** — {s['description']}  (tools: {', '.join(s['tools']) or '—'})"
+            for s in list_skills()
+        ]
+        return {"uri": uri, "mimeType": "text/markdown",
+                "text": "# ctfpy skill playbooks\n\n" + "\n".join(rows) + "\n"}
+    prefix = "ctfpy://skills/"
+    if uri.startswith(prefix):
+        s = get_skill(uri[len(prefix):])
+        if s:
+            return {"uri": uri, "mimeType": "text/markdown",
+                    "text": f"# {s['title'] or s['name']}\n\n{s['body']}\n"}
+    return None
+
+
+def handle(msg: dict) -> dict | None:
+    """处理一条 JSON-RPC 请求，返回响应对象（通知返回 None）。"""
     method = msg.get("method", "")
     msg_id = msg.get("id")
+    is_notification = "id" not in msg
+    params = msg.get("params") or {}
+
     if method == "initialize":
+        requested = params.get("protocolVersion") if isinstance(params, dict) else None
+        version = requested if requested in SUPPORTED_PROTOCOL_VERSIONS else PROTOCOL_VERSION
         return _ok(msg_id, {
-            "protocolVersion": PROTOCOL_VERSION,
-            "capabilities": {"tools": {"listChanged": False}},
+            "protocolVersion": version,
+            "capabilities": {
+                "tools": {"listChanged": False},
+                "prompts": {"listChanged": False},
+                "resources": {"subscribe": False, "listChanged": False},
+                "logging": {},
+            },
             "serverInfo": {"name": SERVER_NAME, "version": SERVER_VERSION},
+            "instructions": INSTRUCTIONS,
         })
     if method.startswith("notifications/"):
         return None
@@ -587,30 +916,102 @@ def handle(msg: dict):
     if method == "tools/list":
         return _ok(msg_id, {"tools": _tool_list()})
     if method == "tools/call":
-        return _ok(msg_id, _tool_call(msg.get("params") or {}))
-    if method == "shutdown":
+        result, problem = _tool_call(params if isinstance(params, dict) else {})
+        if problem:
+            return _err(msg_id, -32602, problem)
+        return _ok(msg_id, result)
+    if method == "prompts/list":
+        return _ok(msg_id, {"prompts": _prompts()})
+    if method == "prompts/get":
+        result = _prompt_get(params if isinstance(params, dict) else {})
+        if result is None:
+            name = params.get("name") if isinstance(params, dict) else ""
+            return _err(msg_id, -32602, f"unknown prompt: {name}")
+        return _ok(msg_id, result)
+    if method == "resources/list":
+        return _ok(msg_id, {"resources": _resources()})
+    if method == "resources/templates/list":
+        return _ok(msg_id, {"resourceTemplates": _resource_templates()})
+    if method == "resources/read":
+        uri = params.get("uri", "") if isinstance(params, dict) else ""
+        content = _read_resource(uri)
+        if content is None:
+            return _err(msg_id, -32002, f"resource not found: {uri}")
+        return _ok(msg_id, {"contents": [content]})
+    if method in ("logging/setLevel", "shutdown"):
         return _ok(msg_id, {})
+    if is_notification:
+        return None
     return _err(msg_id, -32601, f"method not found: {method}")
 
 
-def main() -> int:
-    # 日志一律走 stderr，stdout 只留给 JSON-RPC
-    print(f"[{SERVER_NAME} mcp] {len(TOOLS)} tools ready on stdio", file=sys.stderr, flush=True)
+def _process_message(msg) -> None:
+    if not isinstance(msg, dict):
+        _send(_err(None, -32600, "invalid request: expected a JSON object"))
+        return
+    try:
+        resp = handle(msg)
+    except Exception as e:  # noqa: BLE001
+        resp = _err(msg.get("id"), -32603, f"internal error: {type(e).__name__}: {e}")
+    if resp is not None:
+        _send(resp)
+
+
+def main(argv: list[str] | None = None) -> int:
+    global _OUT
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if "--version" in argv or "-V" in argv:
+        print(f"{SERVER_NAME} {SERVER_VERSION}")
+        return 0
+    if "--help" in argv or "-h" in argv:
+        print("usage: ctfpy-mcp   (MCP stdio server: JSON-RPC 2.0, one message per line)")
+        return 0
+
+    _OUT = sys.stdout
+    from .skills import list_skills
+    print(f"[{SERVER_NAME} mcp] {SERVER_VERSION} | {len(TOOLS)} tools | {len(list_skills())} skills | "
+          f"protocols {', '.join(SUPPORTED_PROTOCOL_VERSIONS)} | stdio", file=sys.stderr, flush=True)
+
+    executor = ThreadPoolExecutor(max_workers=4, thread_name_prefix="ctfpy-tool")
     stream = io.TextIOWrapper(sys.stdin.buffer, encoding="utf-8", errors="replace")
-    for line in stream:
-        line = line.strip()
-        if not line:
-            continue
-        try:
-            msg = json.loads(line)
-        except json.JSONDecodeError as e:
-            _err(None, -32700, f"parse error: {e}")
-            continue
-        if isinstance(msg, list):
-            for m in msg:
-                handle(m)
-        else:
-            handle(msg)
+    try:
+        for line in stream:
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                msg = json.loads(line)
+            except json.JSONDecodeError as e:
+                _send(_err(None, -32700, f"parse error: {e}"))
+                continue
+            if isinstance(msg, list):
+                # JSON-RPC batch: answer with one array (spec 2024-11-05 / 2025-03-26)
+                if not msg:
+                    _send(_err(None, -32600, "invalid request: empty batch"))
+                    continue
+                batch_responses = []
+                for m in msg:
+                    if not isinstance(m, dict):
+                        batch_responses.append(_err(None, -32600, "invalid request: expected a JSON object"))
+                        continue
+                    try:
+                        r = handle(m)
+                    except Exception as e:  # noqa: BLE001
+                        r = _err(m.get("id"), -32603, f"internal error: {type(e).__name__}: {e}")
+                    if r is not None:
+                        batch_responses.append(r)
+                if batch_responses:
+                    _send(batch_responses)
+                continue
+            if isinstance(msg, dict) and msg.get("method") == "tools/call":
+                # 慢工具放线程池：读线程继续响应 ping / tools/list
+                executor.submit(_process_message, msg)
+            else:
+                _process_message(msg)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        executor.shutdown(wait=True)
     return 0
 
 

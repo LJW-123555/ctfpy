@@ -11,21 +11,26 @@
 
 - 只用标准库（urllib / sqlite3 / json / re），`requirements.txt` 是空的
 - 每个检测器独立可跑，断点调试方便
-- 题型规则在 `patterns.json`，加题不改代码
-- 自带 **MCP server**（`mcp.py`），可挂给 Claude Desktop / Cursor / Cline 当工具用
+- 题型规则在 `ctfpy/data/patterns.json`，加题不改代码
+- 自带 **MCP server**（`ctfpy-mcp`）：21 个工具 + 9 份技能手册（prompts / resources / `ctf_skill`），可直接挂给 Claude Desktop / Cursor / Cline / Codex
 
 ## 目录
 
 ```
 ctfpy/
-├─ ctf.py              入口（顶部 DEFAULT 改成你的目标）
-├─ mcp.py              MCP server 启动器（stdio，供 AI agent 调用）
-├─ mock_lab.py         靶场 1：登录注入 / 商城 / 文件包含
-├─ mock_lab2.py        靶场 2：XSS / 命令注入 / 重定向 / SSRF / 上传 / 下载 / CSRF
-├─ patterns.json       模式库：signal -> action
-├─ requirements.txt    空（零第三方依赖）
+├─ pyproject.toml       打包配置（pip install ctfpy / ctfpy-mcp / ctfpy 命令）
+├─ ctf.py               CLI 兼容入口（等价 python -m ctfpy）
+├─ mcp.py               MCP 兼容入口（等价 ctfpy-mcp）
+├─ mock_lab.py          靶场 1 兼容入口：登录注入 / 商城 / 文件包含
+├─ mock_lab2.py         靶场 2 兼容入口：XSS / 命令注入 / 重定向 / SSRF / 上传 / 下载 / CSRF
+├─ tests/test_mcp.py    MCP 协议端到端测试（8 项，纯标准库）
+├─ Dockerfile           容器入口 python -m ctfpy.mcp_server
 └─ ctfpy/
-   ├─ mcp_server.py  19 个 MCP tools：把 ★ 判据抽成 {hit, evidence, flags}
+   ├─ __main__.py     python -m ctfpy
+   ├─ mcp_server.py  21 个 MCP tools + JSON-RPC 传输 + 校验 + {hit, evidence, flags}
+   ├─ skills.py      技能手册加载（frontmatter markdown）
+   ├─ connect.py     生成各客户端的 MCP 配置
+   ├─ cli.py         子命令（go/solve/sqlx/... + mcp/skills/connect）
    ├─ web.py       HTTP 会话（cookie、超时、忽略证书、软 404 基线、strip_param）
    ├─ util.py      flag 抽取、预算、产物目录、彩色输出
    ├─ recon.py     指纹 / 表单 / 参数 / HTML 注释源码 / 泄露；连不上立即收工
@@ -44,7 +49,9 @@ ctfpy/
    ├─ plant.py     往靶场种 flag，再用漏洞取回（自证链路）
    ├─ pikachu.py   pikachu 靶场 15 模块记分卡
    ├─ solve.py     模式库驱动编排
-   └─ cli.py       子命令
+   ├─ data/patterns.json  模式库：signal -> action
+   ├─ skills/*.md  9 份技能手册（工作流 / SQLi / LFI / CMDi / XSS / SSRF / 上传 / CSRF / 判据）
+   └─ labs/        内置靶场（mock_lab / mock_lab2）
 ```
 
 ## 跑起来
@@ -85,6 +92,9 @@ PyCharm：`Open` 选 `ctfpy` 目录 → 解释器 3.10+ → 右键 `ctf.py` Run�
 | `recon URL` / `lab --port 8080` | 只收集 / 起靶场 |
 | `doctor URL` | 连通性诊断：DNS → TCP → 代理 → HTTP，5 秒分清是谁的问题 |
 | `selftest` | 内置两个靶场，13 个模块逐个跑，全 PASS 才算工具是好的 |
+| `mcp` | 启动 MCP stdio server（给 agent 用） |
+| `skills [名字]` | 列出 / 查看技能手册 |
+| `connect --client <客户端>` | 打印各客户端可粘贴的 MCP 配置（generic/claude-desktop/claude-code/cursor/vscode/codex/dsh） |
 
 ## 各类型怎么判定的（不是"发个包就算"，都有硬判据）
 
@@ -105,20 +115,32 @@ PyCharm：`Open` 选 `ctfpy` 目录 → 解释器 3.10+ → 右键 `ctf.py` Run�
 ## MCP：让 AI agent 直接调用这些判据
 
 ```powershell
-python mcp.py                       # stdio server，19 个 tools
+pip install ctfpy                   # 安装包，同时安装 ctfpy-mcp 命令
+ctfpy-mcp                           # stdio server，21 个 tools + 9 个 prompt + 3 个 resource
+python -m ctfpy mcp                 # 不安装也能直接跑
 ```
 
-Claude Desktop 的 `claude_desktop_config.json`：
+Claude Desktop 的 `claude_desktop_config.json`（或直接 `ctfpy connect --client claude-desktop` 打印）：
 
 ```json
 {
   "mcpServers": {
-    "ctfpy": { "command": "python", "args": ["F:/path/to/ctfpy/mcp.py"] }
+    "ctfpy": { "command": "ctfpy-mcp", "args": [] }
   }
 }
 ```
 
-Cursor / Cline：新增 MCP server，command 填 `python`，args 填 `mcp.py` 绝对路径。
+其他客户端：
+- Cursor：同上的 `mcpServers` 块写进 `.cursor/mcp.json`
+- VS Code：`{"servers": {"ctfpy": {"command": "ctfpy-mcp", "args": []}}}` 写进 `.vscode/mcp.json`
+- Codex：`[mcp_servers.ctfpy]` + `command = "ctfpy-mcp"` 写进 config.toml
+- Claude Code：`claude mcp add ctfpy -- ctfpy-mcp`
+
+MCP 层的能力：
+- **Prompts**：9 份技能手册（`ctf-workflow` / `ctf-sqli` / `ctf-lfi` / `ctf-cmdi` / `ctf-xss` / `ctf-ssrf-redirect` / `ctf-upload` / `ctf-csrf` / `ctf-verdict`），`prompts/list` / `prompts/get` 即可加载
+- **Resources**：`ctfpy://patterns`、`ctfpy://skills`、`ctfpy://skills/<name>`
+- **`ctf_skill` 工具**：只支持 tools 的客户端也能拿手册正文
+- 协议版本 2025-06-18 / 2025-03-26 / 2024-11-05 自动协商；每个工具带 `title`、`annotations`、`outputSchema`，返回 `structuredContent` + JSON 文本
 
 agent 调一个 tool 拿到的是结构化结论，不是一屏需要它自己解读的文字：
 
@@ -302,6 +324,14 @@ XSS、命令注入、重定向、SSRF、下载、上传、CSRF 各跑一遍，�
 ```
 
 任何一行 FAIL 都是模块真坏了，不用到比赛现场才发现。
+
+MCP 协议本身也有一层测试：
+
+```powershell
+python tests/test_mcp.py            # 8 项端到端测试（握手 / 21 tools / prompts / resources / 并发 / 错误路径）
+pytest tests/test_mcp.py -q
+python -m pip wheel . --no-deps --no-build-isolation -w dist   # 构建 wheel
+```
 
 ## 说明
 

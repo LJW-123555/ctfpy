@@ -131,7 +131,9 @@ def cmd_go(url: str, budget: float) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(prog="ctf.py", description="CTF Web 自动化（纯 Python）")
+    from . import __version__
+    ap = argparse.ArgumentParser(prog="ctfpy", description="CTF Web 自动化（纯 Python）")
+    ap.add_argument("--version", action="version", version=f"ctfpy {__version__}")
     sub = ap.add_subparsers(dest="cmd")
 
     p_go = sub.add_parser("go", help="全流程")
@@ -236,6 +238,14 @@ def main(argv: list[str] | None = None) -> int:
     p_lab = sub.add_parser("lab", help="本地靶场说明")
     p_lab.add_argument("--port", type=int, default=8080)
 
+    sub.add_parser("mcp", help="启动 MCP stdio server（给 agent 用）")
+    p_sk = sub.add_parser("skills", help="列出 / 查看技能手册")
+    p_sk.add_argument("name", nargs="?", default=None, help="技能名，省略则列出全部")
+    p_cn = sub.add_parser("connect", help="打印把 ctfpy 接进 agent 的 MCP 配置")
+    p_cn.add_argument("--client", default="generic",
+                      choices=["generic", "claude-desktop", "claude-code",
+                               "cursor", "vscode", "codex", "dsh"])
+
     ap.add_argument("--proxy", default=None, help="强制走代理，如 http://127.0.0.1:7890")
     args = ap.parse_args(argv)
     if getattr(args, "proxy", None):
@@ -246,13 +256,34 @@ def main(argv: list[str] | None = None) -> int:
         ap.print_help()
         return 2
 
-    if args.cmd == "lab":
-        import os
-        import subprocess
-        here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-        say(f"启动本地靶场: python {os.path.join(here, 'mock_lab.py')} --port {args.port}")
-        subprocess.run([sys.executable, os.path.join(here, "mock_lab.py"), "--port", str(args.port)])
+    if args.cmd == "mcp":
+        from .mcp_server import main as mcp_main
+        return mcp_main([])
+
+    if args.cmd == "skills":
+        from .skills import get_skill, list_skills
+        if args.name:
+            sk = get_skill(args.name)
+            if not sk:
+                warn(f"未知技能: {args.name}")
+                print("可用: " + ", ".join(x["name"] for x in list_skills()))
+                return 1
+            print(f"# {sk['title']} ({sk['name']})")
+            print(sk["body"])
+            return 0
+        for sk in list_skills():
+            print(f"{sk['name']:<18} {sk['description']}")
         return 0
+
+    if args.cmd == "connect":
+        from .connect import render_config
+        print(render_config(args.client))
+        return 0
+
+    if args.cmd == "lab":
+        import subprocess
+        say(f"启动本地靶场: python -m ctfpy.labs.mock_lab --port {args.port}")
+        return subprocess.call([sys.executable, "-m", "ctfpy.labs.mock_lab", "--port", str(args.port)])
 
     if args.cmd == "pikachu":
         from .pikachu import run_pikachu

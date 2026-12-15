@@ -3,8 +3,15 @@
 .github
 docs
 *.gif
+*.log
+*.md
+tests
+upload
 __pycache__
 *.pyc
+*.egg-info
+dist
+build
 .venv
 venv
 .mocklab

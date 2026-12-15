@@ -7,24 +7,17 @@
 """
 from __future__ import annotations
 
-import os
-import sys
+import importlib
 import threading
 import traceback
 from http.server import ThreadingHTTPServer
 
-from .util import Budget, Run, say
-
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+from .util import Run, say
 
 
 def _load_lab(name: str):
-    """把项目根目录的 mock_lab*.py 当模块导入。"""
-    if ROOT not in sys.path:
-        sys.path.insert(0, ROOT)
-    import importlib
-
-    return importlib.import_module(name)
+    """从包内 ctfpy.labs 导入模拟靶场（安装成 wheel 后同样可用）。"""
+    return importlib.import_module(f".labs.{name}", __package__ or "ctfpy")
 
 
 def _serve(handler, port: int = 0) -> ThreadingHTTPServer:

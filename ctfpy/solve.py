@@ -19,8 +19,20 @@ from .util import Budget, Run, hit, say, step, warn
 from .web import Session
 
 
+def default_patterns_path() -> str:
+    """解析模式库位置：CTFPY_PATTERNS 环境变量 > 包内 data/patterns.json > 仓库根。"""
+    env = os.environ.get("CTFPY_PATTERNS")
+    if env:
+        return env
+    pkg = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "patterns.json")
+    if os.path.exists(pkg):
+        return pkg
+    legacy = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "patterns.json")
+    return legacy if os.path.exists(legacy) else pkg
+
+
 def load_patterns(path: str | None = None) -> list[dict]:
-    path = path or os.path.join(os.path.dirname(os.path.dirname(__file__)), "patterns.json")
+    path = path or default_patterns_path()
     with open(path, encoding="utf-8") as f:
         data = json.load(f)
     return data.get("patterns", [])

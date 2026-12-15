@@ -6,7 +6,7 @@
 
 <sub>English · [简体中文](README.zh.md)</sub>
 
-19 MCP tools · zero dependencies · every verdict backed by a hard evidence predicate
+21 MCP tools · 9 skill playbooks · zero dependencies · every verdict backed by a hard evidence predicate
 
 [![MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/)
@@ -71,19 +71,23 @@ Call the tool, get structured data — not a screen of stdout to interpret:
 ## Quick start
 
 ```bash
-git clone https://github.com/OWNER/ctfpy && cd ctfpy
-python ctf.py selftest            # 13/13 PASS in ~30s, no network needed
+# install it (stdlib only — pulls in nothing else)
+pip install ctfpy
+
+# or straight from the repo
+git clone https://github.com/LJW-123555/ctfpy && cd ctfpy
+python -m ctfpy selftest            # 13/13 PASS in ~30s, no network needed
 ```
 
-That's the whole install. No `pip install`, no Kali, no shell scripts — stdlib only, Python 3.10+.
+That's the whole install. No Kali, no shell scripts, no third-party packages — stdlib only, Python 3.10+.
 
 Then point it at something:
 
 ```bash
-python ctf.py go    http://target:8080/            # full pipeline, stops at first verified hit
-python ctf.py sqlx  http://target/check.php -p username,password
-python ctf.py hub   http://target/                 # path-agnostic surface sweep
-python ctf.py doctor http://target/                # DNS → TCP → proxy → HTTP triage
+ctfpy go    http://target:8080/            # full pipeline, stops at first verified hit
+ctfpy sqlx  http://target/check.php -p username,password
+ctfpy hub   http://target/                 # path-agnostic surface sweep
+ctfpy doctor http://target/                # DNS → TCP → proxy → HTTP triage
 ```
 
 ## Use it as an MCP server
@@ -94,14 +98,32 @@ This is the point. Register `ctfpy` as a tool provider and your agent stops gues
 {
   "mcpServers": {
     "ctfpy": {
-      "command": "python",
-      "args": ["/absolute/path/to/ctfpy/mcp.py"]
+      "command": "ctfpy-mcp",
+      "args": []
     }
   }
 }
 ```
 
-Same block works for **Claude Desktop** (`claude_desktop_config.json`), **Cursor**, **Cline**, **Continue**, and any other stdio MCP client. Pass `--proxy http://127.0.0.1:7890` style env via `CTF_PROXY` if you need an egress proxy.
+`ctfpy-mcp` is installed with the package. `python -m ctfpy mcp` runs the same server without installing.
+
+Let `ctfpy` write the config block for your client:
+
+```bash
+ctfpy connect --client claude-desktop   # JSON for claude_desktop_config.json
+ctfpy connect --client cursor           # JSON for .cursor/mcp.json
+ctfpy connect --client codex            # TOML for config.toml
+ctfpy connect --client claude-code      # claude mcp add ctfpy -- ctfpy-mcp
+```
+
+The same block works for **Claude Desktop**, **Cursor**, **VS Code**, **Cline**, **Continue**, and any other stdio MCP client. Pass `--proxy` or env `CTF_PROXY` if you need an egress proxy.
+
+Beyond tools, the server also exposes:
+
+- **Prompts (`prompts/list` / `prompts/get`)** — 9 skill playbooks, one per challenge class (`ctf-workflow`, `ctf-sqli`, `ctf-lfi`, `ctf-cmdi`, `ctf-xss`, `ctf-ssrf-redirect`, `ctf-upload`, `ctf-csrf`, `ctf-verdict`), each listing the tools and predicates for that class.
+- **Resources (`resources/list` / `resources/read`)** — `ctfpy://patterns`, `ctfpy://skills`, `ctfpy://skills/<name>`.
+- **`ctf_skill`** — the same playbooks as a tool, so clients that only support tools can load them too.
+- **Protocol negotiation** — 2025-06-18 / 2025-03-26 / 2024-11-05, tool annotations (`readOnlyHint` / `openWorldHint`), per-tool `outputSchema`, and `structuredContent` + JSON text on every tool call.
 
 A minimal agent loop then looks like:
 
@@ -114,7 +136,7 @@ agent: ctf_download(url, param="file")       → reads /flag on the confirmed pr
 
 Note the second line: `hit: false` is as useful as `hit: true`. Most automation tools never tell you "clean" — they just keep firing payloads.
 
-## The 19 tools
+## The 21 tools
 
 | Tool | Covers |
 |---|---|
@@ -137,6 +159,8 @@ Note the second line: `hit: false` is as useful as `hit: true`. Most automation 
 | `ctf_solve` | Pattern-library driven (`patterns.json`) — add challenge types without touching code |
 | `ctf_doctor` | Connectivity triage: DNS → TCP → proxy env → HTTP, 5s |
 | `ctf_pikachu` | All 15 pikachu modules → PASS / PART / FAIL scorecard |
+| `ctf_skill` | Load a skill playbook (e.g. `ctf_sqli` workflow) — same content as the prompts |
+| `ctf_patterns` | Inspect the pattern library (`ctfpy/data/patterns.json`) used by `ctf_solve` |
 
 ## Why `hub` matters more than the rest
 
@@ -199,20 +223,34 @@ Use them too. They're excellent at what they do, and `ctfpy` is not trying to re
 - **The double-write trick.** When a challenge *strips* `or`/`union`/`select` from your input instead of blocking it (`str_replace`, not a WAF), standard tools fail. `ctfpy` detects the strip and self-wraps every keyword: `ununionion` → `union`.
 - **No installation.** Drop the folder anywhere Python runs. Windows, macOS, Linux, offline exam VM.
 
+## Development
+
+```bash
+python -m ctfpy selftest          # 13-case detector regression, in-process labs
+python tests/test_mcp.py          # 8 end-to-end MCP protocol tests (stdlib only)
+pytest tests/test_mcp.py -q       # the same under pytest
+python -m pip wheel . --no-deps --no-build-isolation -w dist   # build the wheel
+```
+
 ## Architecture
 
 ```
-ctf.py / mcp.py              entry points (CLI / MCP stdio)
-└── ctfpy/
-    ├── mcp_server.py        19 MCP tools + JSON-RPC transport + verdict shaping
-    ├── cli.py               CLI dispatch
-    ├── web.py               HTTP session: cookies, soft-404 baseline, strip_param, proxy control
-    ├── util.py              flag extraction, budget, run artefacts, colour
-    ├── recon.py             fingerprint → forms → params → comment leaks → dead check
-    ├── sqlx.py              UNION / error / time-blind / double-write bypass
-    ├── hub.py               path-agnostic crawl → per-parameter evidence probing
-    ├── selftest.py          in-process lab + 13-case regression
-    └── ...                  15 more detectors
+ctfpy/
+├── __main__.py              python -m ctfpy
+├── mcp_server.py            21 MCP tools + JSON-RPC transport + verdict shaping
+├── cli.py                   CLI dispatch (go/solve/sqlx/... + mcp/skills/connect)
+├── skills.py                skill playbook loader (frontmatter markdown)
+├── connect.py               MCP client config generator
+├── web.py                   HTTP session: cookies, soft-404 baseline, strip_param, proxy control
+├── util.py                  flag extraction, budget, run artefacts, colour
+├── recon.py                 fingerprint → forms → params → comment leaks → dead check
+├── sqlx.py                  UNION / error / time-blind / double-write bypass
+├── hub.py                   path-agnostic crawl → per-parameter evidence probing
+├── selftest.py              in-process lab + 13-case regression
+├── data/patterns.json       pattern library (non-code extensibility)
+├── skills/*.md              9 skill playbooks (prompts / resources / ctf_skill)
+├── labs/                    bundled mock labs (mock_lab, mock_lab2)
+└── ...                      detectors
 ```
 
 Zero third-party imports. `requirements.txt` is intentionally empty.
@@ -231,7 +269,7 @@ Things that cost real debugging time and are baked in now:
 
 ## Adding a challenge type without code
 
-`patterns.json` maps a page signal to an action:
+`ctfpy/data/patterns.json` maps a page signal to an action (override with `CTFPY_PATTERNS`):
 
 ```json
 {
@@ -250,7 +288,7 @@ A new type is one JSON object. No fork, no rebuild.
 
 - [ ] Blind SSRF / blind CMDi via built-in DNS+HTTP OAST listener (currently echo and timing only)
 - [ ] Authenticated scan mode (cookie import, CSRF token rotation)
-- [ ] `pytest` wrapper around `selftest` for CI
+- [x] `pytest` / stdlib test wrapper around the MCP protocol for CI (`tests/test_mcp.py`)
 - [ ] HTTP/2 and request-smuggling probes
 
 ## Scope
