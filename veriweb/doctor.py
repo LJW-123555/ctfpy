@@ -66,7 +66,7 @@ class Doctor:
     def _proxy(self) -> None:
         found = [(k, os.environ.get(k)) for k in PROXY_VARS if os.environ.get(k)]
         for k, v in found:
-            warn(f"环境变量 {k}={v}（ctfpy 默认已直连、忽略它；curl/浏览器会走，容易误导）")
+            warn(f"环境变量 {k}={v}（veriweb 默认已直连、忽略它；curl/浏览器会走，容易误导）")
         if not found:
             say("  环境变量代理: 未设置")
         else:

@@ -1,4 +1,4 @@
-# ctfpy 零第三方依赖，只用到 Python 3.10+ 标准库：
+# veriweb 零第三方依赖，只用到 Python 3.10+ 标准库：
 #   urllib.request / http.cookiejar / ssl / sqlite3 / json / argparse / re
 #   base64 / unicodedata / re / subprocess
 # 所以这个文件是空的。PyCharm 里解释器选 3.10+ 即可，不需要 pip install 任何东西。

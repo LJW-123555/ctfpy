@@ -1,8 +1,8 @@
-"""mcp_server.py —— 把 ctfpy 的检测器暴露成 MCP tools（stdio 传输，零第三方依赖）。
+"""mcp_server.py —— 把 veriweb 的检测器暴露成 MCP tools（stdio 传输，零第三方依赖）。
 
 为什么需要这一层
 ----------------
-LLM 打 Web 题的通病是「看着像成功就报成功」。ctfpy 的每个检测器都有硬判据：
+LLM 打 Web 题的通病是「看着像成功就报成功」。veriweb 的每个检测器都有硬判据：
   · CMDi   必须回显里出现 `uid=33(www-data)` 之类真实命令输出
   · SSRF   必须出现 `meta-data` / `redis_version` / `SSH-2.0`
   · 上传   必须访问落地文件并拿回自己塞的 `CTFXOK9`
@@ -22,12 +22,12 @@ JSON-RPC 2.0 over stdio，每行一条消息（MCP stdio transport，禁用 Cont
 
 用法
 ----
-  ctfpy-mcp                           # 安装后直接跑（pipx / uvx / pip install）
-  python -m ctfpy.mcp_server          # 免安装
+  veriweb-mcp                           # 安装后直接跑（pipx / uvx / pip install）
+  python -m veriweb.mcp_server          # 免安装
   python mcp.py                       # 仓库根目录兼容入口
   {
     "mcpServers": {
-      "ctfpy": {"command": "ctfpy-mcp", "args": []}
+      "veriweb": {"command": "veriweb-mcp", "args": []}
     }
   }
 """
@@ -43,12 +43,12 @@ from concurrent.futures import ThreadPoolExecutor
 
 from . import __version__
 
-SERVER_NAME = "ctfpy"
+SERVER_NAME = "veriweb"
 SERVER_VERSION = __version__
 SUPPORTED_PROTOCOL_VERSIONS = ("2025-06-18", "2025-03-26", "2024-11-05")
 PROTOCOL_VERSION = SUPPORTED_PROTOCOL_VERSIONS[0]
 INSTRUCTIONS = (
-    "ctfpy returns verifiable CTF web-testing verdicts. Call ctf_selftest once to prove the "
+    "veriweb returns verifiable CTF web-testing verdicts. Call ctf_selftest once to prove the "
     "toolchain, then ctf_recon on the target, then the focused detector for the parameter family "
     "you found (ctf_sqlx / ctf_formsql / ctf_lfi / ctf_cmdi / ctf_xss / ctf_ssrf / ctf_redir / "
     "ctf_upload / ctf_download / ctf_csrf / ctf_shop / ctf_webx) or the orchestrators ctf_go / "
@@ -56,7 +56,7 @@ INSTRUCTIONS = (
     "report a finding only when hit=true and evidence is non-empty. Load the matching playbook via "
     "prompts/get (or the ctf_skill tool): ctf-workflow, ctf-sqli, ctf-lfi, ctf-cmdi, ctf-xss, "
     "ctf-ssrf-redirect, ctf-upload, ctf-csrf, ctf-verdict. "
-    "For external CLI weapons, call ctf_arsenal to search the HexStrike-derived 150-tool catalog, "
+    "For external CLI weapons, call ctf_arsenal to search the HexStrike-derived 143-tool catalog, "
     "ctf_ext_run to run a local CLI tool, or ctf_ext_forward to POST to a HexStrike server (HEXSTRIKE_URL)."
 )
 
@@ -113,10 +113,13 @@ def _verdict(tool: str, ret, log: str) -> dict:
         ok = bool(ret) if not isinstance(ret, dict) else bool(ret.get("ok")) or bool(hits)
         error = None
 
+    # 有 ★ 判据时优先用判据；只有 flag 回显（例如 formsql 的返回值）时，
+    # 把抓到的 flag 也升格成 evidence，保证 hit=true 的结论永远可核对。
+    evidence = hits or [f"flag recovered: {f}" for f in flags]
     return {
         "tool": tool,
         "hit": ok,
-        "evidence": hits,          # 每条都是一条可复现的判据，不是"看起来像"
+        "evidence": evidence,      # 每条都是一条可复现的判据，不是"看起来像"
         "flags": flags,
         "warnings": warns,
         "returned": ret if not isinstance(ret, dict) else {k: v for k, v in ret.items() if k != "error"},
@@ -304,20 +307,6 @@ def t_selftest(a: dict) -> dict:
         failed = len(re.findall(r"\bFAIL\b", clean))
     v = _verdict("selftest", failed == 0 and passed > 0, log)
     v.update({"passed": passed, "failed": failed})
-    return v
-
-
-def t_pikachu(a: dict) -> dict:
-    from .pikachu import run_pikachu
-    url = _norm_url(a["url"])
-    ret, log = _run_captured(lambda: run_pikachu(url))
-    clean = ANSI_RE.sub("", log)
-    v = _verdict("pikachu", ret, log)
-    v.update({
-        "pass": len(re.findall(r"\bPASS\b", clean)),
-        "partial": len(re.findall(r"\bPART\b", clean)),
-        "fail": len(re.findall(r"\bFAIL\b", clean)),
-    })
     return v
 
 
@@ -668,19 +657,9 @@ TOOLS: dict[str, dict] = {
             "required": ["url"],
         },
     },
-    "ctf_pikachu": {
-        "fn": t_pikachu,
-        "desc": "Run all 15 pikachu modules and return a PASS / PART / FAIL scorecard. Use as a "
-                "benchmark scoreboard rather than a single verdict.",
-        "schema": {
-            "type": "object",
-            "properties": {"url": {"type": "string"}},
-            "required": ["url"],
-        },
-    },
     "ctf_skill": {
         "fn": t_skill,
-        "desc": "Load a ctfpy skill playbook. Call with no name to list every skill "
+        "desc": "Load a veriweb skill playbook. Call with no name to list every skill "
                 "(name, description, recommended tools); call with a name to get the full "
                 "step-by-step playbook (e.g. ctf-sqli, ctf-lfi, ctf-workflow, ctf-verdict).",
         "schema": {
@@ -696,7 +675,7 @@ TOOLS: dict[str, dict] = {
     },
     "ctf_arsenal": {
         "fn": t_arsenal,
-        "desc": "Search the HexStrike AI v6.0 derived external tool catalog (150 tools: nmap_scan, "
+        "desc": "Search the HexStrike AI v6.0 derived external tool catalog (143 tools: nmap_scan, "
                 "sqlmap_scan, nuclei_scan, ffuf_scan, hydra_attack, ...). Returns category, CLI binary, "
                 "whether the binary exists on local PATH, the HexStrike HTTP endpoint, and — for an "
                 "exact-name query — the parameter list. Supports category filter and available_only.",
@@ -730,7 +709,7 @@ TOOLS: dict[str, dict] = {
     "ctf_ext_forward": {
         "fn": t_ext_forward,
         "desc": "Forward structured params to a running HexStrike server endpoint (HEXSTRIKE_URL, default "
-                "http://127.0.0.1:8888). Covers all 150 catalog wrappers including the 65 server-side "
+                "http://127.0.0.1:8888). Covers all 143 catalog wrappers including the 58 server-side "
                 "native/AI ones. Path placeholders like {pid} are filled from params.",
         "schema": {
             "type": "object",
@@ -764,10 +743,9 @@ TITLES = {
     "ctf_hub": "Path-agnostic surface sweep (hub)",
     "ctf_solve": "Pattern-driven solve",
     "ctf_doctor": "Connectivity triage",
-    "ctf_pikachu": "Pikachu benchmark scorecard",
     "ctf_skill": "Load a skill playbook",
     "ctf_patterns": "List the pattern library",
-    "ctf_arsenal": "External tool catalog (HexStrike 150 tools)",
+    "ctf_arsenal": "External tool catalog (HexStrike 143 tools)",
     "ctf_ext_run": "Run an external CLI tool locally",
     "ctf_ext_forward": "Forward params to HexStrike server",
 }
@@ -936,30 +914,30 @@ def _resources() -> list[dict]:
     from .skills import list_skills
     out = [
         {
-            "uri": "ctfpy://patterns",
+            "uri": "veriweb://patterns",
             "name": "patterns",
-            "title": "ctfpy pattern library (signal -> action)",
+            "title": "veriweb pattern library (signal -> action)",
             "description": "patterns.json: regex signals that map page features to detector actions",
             "mimeType": "application/json",
         },
         {
-            "uri": "ctfpy://arsenal",
+            "uri": "veriweb://arsenal",
             "name": "arsenal",
-            "title": "ctfpy external tool catalog (HexStrike AI v6.0, 150 tools)",
+            "title": "veriweb external tool catalog (HexStrike AI v6.0, 143 tools)",
             "description": "Reverse-extracted external tool catalog: name, category, CLI binary, HexStrike endpoint, availability",
             "mimeType": "application/json",
         },
         {
-            "uri": "ctfpy://skills",
+            "uri": "veriweb://skills",
             "name": "skills-index",
-            "title": "ctfpy skill playbooks index",
+            "title": "veriweb skill playbooks index",
             "description": "Every skill playbook with its recommended tools",
             "mimeType": "text/markdown",
         },
     ]
     for s in list_skills():
         out.append({
-            "uri": f"ctfpy://skills/{s['name']}",
+            "uri": f"veriweb://skills/{s['name']}",
             "name": s["name"],
             "title": s["title"],
             "description": s["description"],
@@ -970,35 +948,35 @@ def _resources() -> list[dict]:
 
 def _resource_templates() -> list[dict]:
     return [{
-        "uriTemplate": "ctfpy://skills/{name}",
+        "uriTemplate": "veriweb://skills/{name}",
         "name": "skill-playbook",
-        "title": "ctfpy skill playbook",
-        "description": "A single skill playbook by name, e.g. ctfpy://skills/ctf-sqli",
+        "title": "veriweb skill playbook",
+        "description": "A single skill playbook by name, e.g. veriweb://skills/ctf-sqli",
         "mimeType": "text/markdown",
     }]
 
 
 def _read_resource(uri: str) -> dict | None:
     from .skills import get_skill, list_skills
-    if uri == "ctfpy://patterns":
+    if uri == "veriweb://patterns":
         from .solve import default_patterns_path
         with open(default_patterns_path(), encoding="utf-8") as f:
             text = f.read()
         return {"uri": uri, "mimeType": "application/json", "text": text}
-    if uri == "ctfpy://arsenal":
+    if uri == "veriweb://arsenal":
         from .arsenal import catalog_summary, list_tools
         rows, total = list_tools()
         text = json.dumps({"summary": catalog_summary(), "total": total, "tools": rows},
                           ensure_ascii=False, indent=2)
         return {"uri": uri, "mimeType": "application/json", "text": text}
-    if uri == "ctfpy://skills":
+    if uri == "veriweb://skills":
         rows = [
             f"- **{s['name']}** — {s['description']}  (tools: {', '.join(s['tools']) or '—'})"
             for s in list_skills()
         ]
         return {"uri": uri, "mimeType": "text/markdown",
-                "text": "# ctfpy skill playbooks\n\n" + "\n".join(rows) + "\n"}
-    prefix = "ctfpy://skills/"
+                "text": "# veriweb skill playbooks\n\n" + "\n".join(rows) + "\n"}
+    prefix = "veriweb://skills/"
     if uri.startswith(prefix):
         s = get_skill(uri[len(prefix):])
         if s:
@@ -1085,7 +1063,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"{SERVER_NAME} {SERVER_VERSION}")
         return 0
     if "--help" in argv or "-h" in argv:
-        print("usage: ctfpy-mcp   (MCP stdio server: JSON-RPC 2.0, one message per line)")
+        print("usage: veriweb-mcp   (MCP stdio server: JSON-RPC 2.0, one message per line)")
         return 0
 
     _OUT = sys.stdout
@@ -1093,7 +1071,7 @@ def main(argv: list[str] | None = None) -> int:
     print(f"[{SERVER_NAME} mcp] {SERVER_VERSION} | {len(TOOLS)} tools | {len(list_skills())} skills | "
           f"protocols {', '.join(SUPPORTED_PROTOCOL_VERSIONS)} | stdio", file=sys.stderr, flush=True)
 
-    executor = ThreadPoolExecutor(max_workers=4, thread_name_prefix="ctfpy-tool")
+    executor = ThreadPoolExecutor(max_workers=4, thread_name_prefix="veriweb-tool")
     stream = io.TextIOWrapper(sys.stdin.buffer, encoding="utf-8", errors="replace")
     try:
         for line in stream:

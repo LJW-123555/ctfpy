@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import sys
 
-from ctfpy.cli import main
+from veriweb.cli import main
 
 # ---- PyCharm 直跑用：改这里 ----
 DEFAULT = ["go", "http://127.0.0.1:8080/"]

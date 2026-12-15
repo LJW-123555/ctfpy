@@ -1,4 +1,4 @@
-"""ctfpy —— 纯 Python 的 CTF Web 自动化工具箱（Windows/PyCharm 可直接跑）。
+"""veriweb —— 纯 Python 的 CTF Web 自动化工具箱（Windows/PyCharm 可直接跑）。
 
 设计目标：
 1. 零第三方依赖：只用标准库 urllib，装了 requests 也不强制用。
@@ -6,4 +6,4 @@
 3. 规则数据化：patterns.json 描述「页面信号 -> 动作」，加题型不用改代码。
 """
 
-__version__ = "1.2.0"
+__version__ = "1.3.0"

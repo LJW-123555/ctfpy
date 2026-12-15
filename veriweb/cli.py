@@ -132,8 +132,8 @@ def cmd_go(url: str, budget: float) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     from . import __version__
-    ap = argparse.ArgumentParser(prog="ctfpy", description="CTF Web 自动化（纯 Python）")
-    ap.add_argument("--version", action="version", version=f"ctfpy {__version__}")
+    ap = argparse.ArgumentParser(prog="veriweb", description="CTF Web 自动化（纯 Python）")
+    ap.add_argument("--version", action="version", version=f"veriweb {__version__}")
     sub = ap.add_subparsers(dest="cmd")
 
     p_go = sub.add_parser("go", help="全流程")
@@ -220,9 +220,6 @@ def main(argv: list[str] | None = None) -> int:
 
     sub.add_parser("selftest", help="自检：内置靶场跑全部模块")
 
-    p_pk = sub.add_parser("pikachu", help="pikachu 靶场逐模块跑测")
-    p_pk.add_argument("url")
-
     p_hub = sub.add_parser("hub", help="通用漏洞面探测（不认路径，认原理）")
     p_hub.add_argument("url")
     p_hub.add_argument("--budget", type=float, default=240)
@@ -241,12 +238,12 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("mcp", help="启动 MCP stdio server（给 agent 用）")
     p_sk = sub.add_parser("skills", help="列出 / 查看技能手册")
     p_sk.add_argument("name", nargs="?", default=None, help="技能名，省略则列出全部")
-    p_cn = sub.add_parser("connect", help="打印把 ctfpy 接进 agent 的 MCP 配置")
+    p_cn = sub.add_parser("connect", help="打印把 veriweb 接进 agent 的 MCP 配置")
     p_cn.add_argument("--client", default="generic",
                       choices=["generic", "claude-desktop", "claude-code",
                                "cursor", "vscode", "codex", "dsh", "trae-cn"])
 
-    p_ars = sub.add_parser("arsenal", help="HexStrike 反向提取的外部工具目录（150 个工具）")
+    p_ars = sub.add_parser("arsenal", help="HexStrike 反向提取的外部工具目录（143 个工具）")
     p_ars.add_argument("query", nargs="?", default="", help="名称/分类/二进制/描述关键字；精确工具名会显示参数表")
     p_ars.add_argument("-c", "--category", default="", help="按分类过滤，如 web-vuln / network / binary")
     p_ars.add_argument("--available", action="store_true", help="只显示本机 PATH 上已有二进制的工具")
@@ -329,12 +326,8 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.cmd == "lab":
         import subprocess
-        say(f"启动本地靶场: python -m ctfpy.labs.mock_lab --port {args.port}")
-        return subprocess.call([sys.executable, "-m", "ctfpy.labs.mock_lab", "--port", str(args.port)])
-
-    if args.cmd == "pikachu":
-        from .pikachu import run_pikachu
-        return run_pikachu(args.url)
+        say(f"启动本地靶场: python -m veriweb.labs.mock_lab --port {args.port}")
+        return subprocess.call([sys.executable, "-m", "veriweb.labs.mock_lab", "--port", str(args.port)])
 
     if args.cmd == "hub":
         from .hub import run_hub

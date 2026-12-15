@@ -1,4 +1,4 @@
-"""End-to-end tests for the ctfpy MCP server (stdlib only, also runs under pytest).
+"""End-to-end tests for the veriweb MCP server (stdlib only, also runs under pytest).
 
 Launch the real server as a subprocess from a temp directory (so nothing depends on
 the repo cwd), speak newline-delimited JSON-RPC, and check protocol + tools +
@@ -29,7 +29,7 @@ class MCPClient:
         env["PYTHONPATH"] = ROOT + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
         env["PYTHONIOENCODING"] = "utf-8"
         self.proc = subprocess.Popen(
-            [PYTHON, "-m", "ctfpy.mcp_server"],
+            [PYTHON, "-m", "veriweb.mcp_server"],
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
@@ -123,7 +123,7 @@ def _initialize(client: MCPClient, version: str = "2025-06-18") -> dict:
     msg = client.request("initialize", {
         "protocolVersion": version,
         "capabilities": {},
-        "clientInfo": {"name": "ctfpy-test", "version": "0.1"},
+        "clientInfo": {"name": "veriweb-test", "version": "0.1"},
     })
     assert "result" in msg, msg
     client.notify("notifications/initialized")
@@ -134,7 +134,7 @@ def test_handshake_and_protocol_negotiation():
     c = MCPClient()
     try:
         res = _initialize(c)
-        assert res["serverInfo"]["name"] == "ctfpy", res
+        assert res["serverInfo"]["name"] == "veriweb", res
         assert res["serverInfo"]["version"], res
         assert res["protocolVersion"] == "2025-06-18", res
         caps = res["capabilities"]
@@ -164,7 +164,8 @@ def test_tool_manifest_and_annotations():
         res = c.request("tools/list", {})
         tools = res["result"]["tools"]
         names = {t["name"] for t in tools}
-        assert len(tools) == 24, names
+        assert len(tools) == 23, names
+        assert "ctf_pikachu" not in names, "pikachu scorecard should be removed"
         for must in ("ctf_selftest", "ctf_recon", "ctf_skill", "ctf_patterns",
                      "ctf_sqlx", "ctf_lfi", "ctf_cmdi", "ctf_xss", "ctf_ssrf",
                      "ctf_redir", "ctf_upload", "ctf_download", "ctf_csrf",
@@ -189,23 +190,23 @@ def test_arsenal_catalog_and_external_errors():
         _initialize(c)
         res = c.request("tools/call", {"name": "ctf_arsenal", "arguments": {"limit": 0}})
         sc = res["result"]["structuredContent"]
-        assert sc["hit"] is True and sc["returned"]["total"] == 150, sc
-        assert sc["returned"]["matched"] == 150
-        assert len(sc["returned"]["tools"]) == 150
-        assert sc["returned"]["categories"]["web-vuln"] == 16
+        assert sc["hit"] is True and sc["returned"]["total"] == 143, sc
+        assert sc["returned"]["matched"] == 143
+        assert len(sc["returned"]["tools"]) == 143
+        assert sc["returned"]["categories"]["web-vuln"] == 15
         nm = c.request("tools/call", {"name": "ctf_arsenal", "arguments": {"query": "nmap_scan"}})
         one = nm["result"]["structuredContent"]["returned"]["tools"][0]
         assert one["name"] == "nmap_scan" and one["params"], one
         wv = c.request("tools/call", {"name": "ctf_arsenal", "arguments": {"category": "web-vuln"}})
-        assert wv["result"]["structuredContent"]["returned"]["matched"] == 16
+        assert wv["result"]["structuredContent"]["returned"]["matched"] == 15
         bad = c.request("tools/call", {"name": "ctf_ext_run", "arguments": {"tool": "no_such_tool"}})
         assert bad["result"]["isError"] is True
         assert "unknown tool" in bad["result"]["structuredContent"]["error"]
         bf = c.request("tools/call", {"name": "ctf_ext_forward", "arguments": {"tool": "no_such_tool"}})
         assert bf["result"]["isError"] is True
-        rr = c.request("resources/read", {"uri": "ctfpy://arsenal"})
+        rr = c.request("resources/read", {"uri": "veriweb://arsenal"})
         data = json.loads(rr["result"]["contents"][0]["text"])
-        assert data["total"] == 150 and len(data["tools"]) == 150
+        assert data["total"] == 143 and len(data["tools"]) == 143
     finally:
         c.close()
 
@@ -228,18 +229,18 @@ def test_skill_and_pattern_resources():
         # resources
         rl = c.request("resources/list", {})
         uris = {x["uri"] for x in rl["result"]["resources"]}
-        assert "ctfpy://patterns" in uris and "ctfpy://skills" in uris, uris
-        assert "ctfpy://arsenal" in uris, uris
+        assert "veriweb://patterns" in uris and "veriweb://skills" in uris, uris
+        assert "veriweb://arsenal" in uris, uris
         rt = c.request("resources/templates/list", {})
         templates = {t["uriTemplate"] for t in rt["result"]["resourceTemplates"]}
-        assert "ctfpy://skills/{name}" in templates, templates
+        assert "veriweb://skills/{name}" in templates, templates
 
-        pat = c.request("resources/read", {"uri": "ctfpy://patterns"})
+        pat = c.request("resources/read", {"uri": "veriweb://patterns"})
         pats = json.loads(pat["result"]["contents"][0]["text"])["patterns"]
         assert len(pats) == 13, len(pats)
-        sk = c.request("resources/read", {"uri": "ctfpy://skills/ctf-lfi"})
+        sk = c.request("resources/read", {"uri": "veriweb://skills/ctf-lfi"})
         assert "php://filter" in sk["result"]["contents"][0]["text"]
-        miss = c.request("resources/read", {"uri": "ctfpy://skills/nope"})
+        miss = c.request("resources/read", {"uri": "veriweb://skills/nope"})
         assert miss.get("error", {}).get("code") == -32002, miss
 
         # tools that expose the same content
@@ -324,34 +325,34 @@ def test_clean_exit_on_eof_and_version_flag():
     c.close()
     assert c.proc.returncode == 0, (c.proc.returncode, c._stderr[-5:])
 
-    out = subprocess.run([PYTHON, "-m", "ctfpy.mcp_server", "--version"],
+    out = subprocess.run([PYTHON, "-m", "veriweb.mcp_server", "--version"],
                          capture_output=True, text=True, timeout=30)
-    assert out.returncode == 0 and out.stdout.strip().startswith("ctfpy"), out
-    assert "1.2.0" in out.stdout, out
+    assert out.returncode == 0 and out.stdout.strip().startswith("veriweb"), out
+    assert "1.3.0" in out.stdout, out
 
 
 def test_cli_connect_and_skills():
     env = dict(os.environ)
     env["PYTHONPATH"] = ROOT + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
     env["PYTHONIOENCODING"] = "utf-8"
-    out = subprocess.run([PYTHON, "-m", "ctfpy", "connect", "--client", "claude-desktop"],
+    out = subprocess.run([PYTHON, "-m", "veriweb", "connect", "--client", "claude-desktop"],
                          capture_output=True, text=True, timeout=30, env=env)
     assert out.returncode == 0, out.stderr
     cfg = json.loads(out.stdout)
-    assert cfg["mcpServers"]["ctfpy"]["command"] == "ctfpy-mcp", cfg
-    codex = subprocess.run([PYTHON, "-m", "ctfpy", "connect", "--client", "codex"],
+    assert cfg["mcpServers"]["veriweb"]["command"] == "veriweb-mcp", cfg
+    codex = subprocess.run([PYTHON, "-m", "veriweb", "connect", "--client", "codex"],
                            capture_output=True, text=True, timeout=30, env=env)
-    assert "[mcp_servers.ctfpy]" in codex.stdout and 'command = "ctfpy-mcp"' in codex.stdout
-    trae = subprocess.run([PYTHON, "-m", "ctfpy", "connect", "--client", "trae-cn"],
+    assert "[mcp_servers.veriweb]" in codex.stdout and 'command = "veriweb-mcp"' in codex.stdout
+    trae = subprocess.run([PYTHON, "-m", "veriweb", "connect", "--client", "trae-cn"],
                           capture_output=True, text=True, timeout=30, env=env)
     assert trae.returncode == 0, trae.stderr
-    assert json.loads(trae.stdout)["mcpServers"]["ctfpy"]["command"] == "ctfpy-mcp", trae.stdout
-    skills = subprocess.run([PYTHON, "-m", "ctfpy", "skills"],
+    assert json.loads(trae.stdout)["mcpServers"]["veriweb"]["command"] == "veriweb-mcp", trae.stdout
+    skills = subprocess.run([PYTHON, "-m", "veriweb", "skills"],
                             capture_output=True, text=True, timeout=30, env=env)
     assert skills.returncode == 0 and "ctf-sqli" in skills.stdout, skills.stdout
 
-    # `python -m ctfpy mcp` is the same stdio server as `python -m ctfpy.mcp_server`
-    proc = subprocess.Popen([PYTHON, "-m", "ctfpy", "mcp"],
+    # `python -m veriweb mcp` is the same stdio server as `python -m veriweb.mcp_server`
+    proc = subprocess.Popen([PYTHON, "-m", "veriweb", "mcp"],
                             stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                             stderr=subprocess.PIPE, text=True, encoding="utf-8", env=env)
     try:
@@ -363,7 +364,7 @@ def test_cli_connect_and_skills():
         proc.stdin.flush()
         line = proc.stdout.readline()
         assert line, proc.stderr.read() if proc.stderr else ""
-        assert json.loads(line)["result"]["serverInfo"]["name"] == "ctfpy"
+        assert json.loads(line)["result"]["serverInfo"]["name"] == "veriweb"
     finally:
         if proc.stdin:
             proc.stdin.close()

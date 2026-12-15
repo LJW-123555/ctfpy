@@ -20,8 +20,8 @@ from .web import Session
 
 
 def default_patterns_path() -> str:
-    """解析模式库位置：CTFPY_PATTERNS 环境变量 > 包内 data/patterns.json > 仓库根。"""
-    env = os.environ.get("CTFPY_PATTERNS")
+    """解析模式库位置：VERIWEB_PATTERNS 环境变量 > 包内 data/patterns.json > 仓库根。"""
+    env = os.environ.get("VERIWEB_PATTERNS")
     if env:
         return env
     pkg = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "patterns.json")

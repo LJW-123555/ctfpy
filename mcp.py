@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""ctfpy MCP server —— 以 stdio 方式启动，供 Claude Desktop / Cursor / Cline 等 agent 调用。
+"""veriweb MCP server —— 以 stdio 方式启动，供 Claude Desktop / Cursor / Cline 等 agent 调用。
 
     python mcp.py
 
 Claude Desktop 配置（claude_desktop_config.json）：
     {
       "mcpServers": {
-        "ctfpy": {"command": "python", "args": ["F:/path/to/ctfpy/mcp.py"]}
+        "veriweb": {"command": "python", "args": ["F:/path/to/veriweb/mcp.py"]}
       }
     }
 
@@ -17,7 +17,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from ctfpy.mcp_server import main  # noqa: E402
+from veriweb.mcp_server import main  # noqa: E402
 
 if __name__ == "__main__":
     sys.exit(main())

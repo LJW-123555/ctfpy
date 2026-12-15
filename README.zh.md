@@ -1,4 +1,4 @@
-# ctfpy —— CTF Web 自动化（纯 Python，PyCharm 直接跑）
+# veriweb —— CTF Web 自动化（纯 Python，PyCharm 直接跑）
 
 <sub>[English](README.md) · 简体中文</sub>
 
@@ -11,25 +11,25 @@
 
 - 只用标准库（urllib / sqlite3 / json / re），`requirements.txt` 是空的
 - 每个检测器独立可跑，断点调试方便
-- 题型规则在 `ctfpy/data/patterns.json`，加题不改代码
-- 自带 **MCP server**（`ctfpy-mcp`）：24 个工具 + 9 份技能手册（prompts / resources / `ctf_skill`），可直接挂给 Claude Desktop / Cursor / Cline / Codex
-- 内置 **150 工具外部军火库**（由 HexStrike AI 逆向提取到 `ctfpy/data/arsenal.json`）：`ctf_arsenal` 检索、`ctf_ext_run` 本地 argv 执行、`ctf_ext_forward` 转发到 HexStrike 服务
+- 题型规则在 `veriweb/data/patterns.json`，加题不改代码
+- 自带 **MCP server**（`veriweb-mcp`）：23 个工具 + 9 份技能手册（prompts / resources / `ctf_skill`），可直接挂给 Claude Desktop / Cursor / Cline / Codex
+- 内置 **143 工具外部军火库**（由 HexStrike AI 逆向提取到 `veriweb/data/arsenal.json`）：`ctf_arsenal` 检索、`ctf_ext_run` 本地 argv 执行、`ctf_ext_forward` 转发到 HexStrike 服务
 
 ## 目录
 
 ```
-ctfpy/
-├─ pyproject.toml       打包配置（pip install ctfpy / ctfpy-mcp / ctfpy 命令）
-├─ ctf.py               CLI 兼容入口（等价 python -m ctfpy）
-├─ mcp.py               MCP 兼容入口（等价 ctfpy-mcp）
+veriweb/
+├─ pyproject.toml       打包配置（pip install veriweb / veriweb-mcp / veriweb 命令）
+├─ ctf.py               CLI 兼容入口（等价 python -m veriweb）
+├─ mcp.py               MCP 兼容入口（等价 veriweb-mcp）
 ├─ mock_lab.py          靶场 1 兼容入口：登录注入 / 商城 / 文件包含
 ├─ mock_lab2.py         靶场 2 兼容入口：XSS / 命令注入 / 重定向 / SSRF / 上传 / 下载 / CSRF
 ├─ tests/test_mcp.py    MCP 协议端到端测试（9 项，纯标准库）
-├─ Dockerfile           容器入口 python -m ctfpy.mcp_server
-└─ ctfpy/
-   ├─ __main__.py     python -m ctfpy
-   ├─ mcp_server.py  24 个 MCP tools + JSON-RPC 传输 + 校验 + {hit, evidence, flags}
-   ├─ arsenal.py     外部军火库：ctfpy/data/arsenal.json 检索 + 本地 argv 执行 + HexStrike 转发
+├─ Dockerfile           容器入口 python -m veriweb.mcp_server
+└─ veriweb/
+   ├─ __main__.py     python -m veriweb
+   ├─ mcp_server.py  23 个 MCP tools + JSON-RPC 传输 + 校验 + {hit, evidence, flags}
+   ├─ arsenal.py     外部军火库：veriweb/data/arsenal.json 检索 + 本地 argv 执行 + HexStrike 转发
    ├─ skills.py      技能手册加载（frontmatter markdown）
    ├─ connect.py     生成各客户端的 MCP 配置
    ├─ cli.py         子命令（go/solve/sqlx/... + mcp/skills/connect）
@@ -49,7 +49,6 @@ ctfpy/
    ├─ formsql.py   表单字段拼接注入
    ├─ hub.py       通用漏洞面探测：不认路径，认原理
    ├─ plant.py     往靶场种 flag，再用漏洞取回（自证链路）
-   ├─ pikachu.py   pikachu 靶场 15 模块记分卡
    ├─ solve.py     模式库驱动编排
    ├─ data/patterns.json  模式库：signal -> action
    ├─ skills/*.md  9 份技能手册（工作流 / SQLi / LFI / CMDi / XSS / SSRF / 上传 / CSRF / 判据）
@@ -59,7 +58,7 @@ ctfpy/
 ## 跑起来
 
 ```powershell
-cd ctfpy
+cd veriweb
 
 python mock_lab.py  --port 8080          # 靶场 1（另开窗口）
 python mock_lab2.py --port 8085          # 靶场 2
@@ -68,7 +67,7 @@ python ctf.py go    http://127.0.0.1:8080/
 python ctf.py solve http://127.0.0.1:8085/ping.php?ip=127.0.0.1 --budget 60
 ```
 
-PyCharm：`Open` 选 `ctfpy` 目录 → 解释器 3.10+ → 右键 `ctf.py` Run（无参数时用文件顶部 `DEFAULT`）。
+PyCharm：`Open` 选 `veriweb` 目录 → 解释器 3.10+ → 右键 `ctf.py` Run（无参数时用文件顶部 `DEFAULT`）。
 
 ## 子命令
 
@@ -90,14 +89,13 @@ PyCharm：`Open` 选 `ctfpy` 目录 → 解释器 3.10+ → 右键 `ctf.py` Run�
 | `formsql URL -p query [-m post]` | 表单拼接注入 |
 | `hub URL [--budget 240] [--pages 150]` | 通用漏洞面探测（不认路径，认原理） |
 | `plant URL [--all]` | 往靶场种 flag 再用漏洞取回（自证链路） |
-| `pikachu URL` | pikachu 15 模块 PASS/PART/FAIL 记分卡 |
 | `recon URL` / `lab --port 8080` | 只收集 / 起靶场 |
 | `doctor URL` | 连通性诊断：DNS → TCP → 代理 → HTTP，5 秒分清是谁的问题 |
 | `selftest` | 内置两个靶场，13 个模块逐个跑，全 PASS 才算工具是好的 |
 | `mcp` | 启动 MCP stdio server（给 agent 用） |
 | `skills [名字]` | 列出 / 查看技能手册 |
 | `connect --client <客户端>` | 打印各客户端可粘贴的 MCP 配置（generic/claude-desktop/claude-code/cursor/vscode/codex/dsh/trae-cn） |
-| `arsenal [query] [-c 分类] [--available] [--json]` | 检索 150 个外部工具目录（名称/分类/参数/endpoint/本地二进制） |
+| `arsenal [query] [-c 分类] [--available] [--json]` | 检索 143 个外部工具目录（名称/分类/参数/endpoint/本地二进制） |
 | `ext <工具名> [参数...]` | 本地执行目录中的外部工具（argv 直传，不走 shell；`hit` 只在发现 flag 时为真） |
 
 ## 各类型怎么判定的（不是"发个包就算"，都有硬判据）
@@ -119,31 +117,31 @@ PyCharm：`Open` 选 `ctfpy` 目录 → 解释器 3.10+ → 右键 `ctf.py` Run�
 ## MCP：让 AI agent 直接调用这些判据
 
 ```powershell
-pip install ctfpy                   # 安装包，同时安装 ctfpy-mcp 命令
-ctfpy-mcp                           # stdio server，24 个 tools + 9 个 prompt + 4 个 resource
-python -m ctfpy mcp                 # 不安装也能直接跑
+pip install veriweb                   # 安装包，同时安装 veriweb-mcp 命令
+veriweb-mcp                           # stdio server，23 个 tools + 9 个 prompt + 4 个 resource
+python -m veriweb mcp                 # 不安装也能直接跑
 ```
 
-Claude Desktop 的 `claude_desktop_config.json`（或直接 `ctfpy connect --client claude-desktop` 打印）：
+Claude Desktop 的 `claude_desktop_config.json`（或直接 `veriweb connect --client claude-desktop` 打印）：
 
 ```json
 {
   "mcpServers": {
-    "ctfpy": { "command": "ctfpy-mcp", "args": [] }
+    "veriweb": { "command": "veriweb-mcp", "args": [] }
   }
 }
 ```
 
 其他客户端：
 - Cursor：同上的 `mcpServers` 块写进 `.cursor/mcp.json`
-- VS Code：`{"servers": {"ctfpy": {"command": "ctfpy-mcp", "args": []}}}` 写进 `.vscode/mcp.json`
-- Codex：`[mcp_servers.ctfpy]` + `command = "ctfpy-mcp"` 写进 config.toml
-- Claude Code：`claude mcp add ctfpy -- ctfpy-mcp`
-- Trae CN（国内版）：用户配置目录的 `User/mcp.json` 写同一个 `mcpServers` 块（`ctfpy connect --client trae-cn` 可直接打印），自定义智能体提示词与完整步骤见 [docs/trae-cn.md](docs/trae-cn.md)
+- VS Code：`{"servers": {"veriweb": {"command": "veriweb-mcp", "args": []}}}` 写进 `.vscode/mcp.json`
+- Codex：`[mcp_servers.veriweb]` + `command = "veriweb-mcp"` 写进 config.toml
+- Claude Code：`claude mcp add veriweb -- veriweb-mcp`
+- Trae CN（国内版）：用户配置目录的 `User/mcp.json` 写同一个 `mcpServers` 块（`veriweb connect --client trae-cn` 可直接打印），自定义智能体提示词与完整步骤见 [docs/trae-cn.md](docs/trae-cn.md)
 
 MCP 层的能力：
 - **Prompts**：9 份技能手册（`ctf-workflow` / `ctf-sqli` / `ctf-lfi` / `ctf-cmdi` / `ctf-xss` / `ctf-ssrf-redirect` / `ctf-upload` / `ctf-csrf` / `ctf-verdict`），`prompts/list` / `prompts/get` 即可加载
-- **Resources**：`ctfpy://patterns`、`ctfpy://arsenal`、`ctfpy://skills`、`ctfpy://skills/<name>`
+- **Resources**：`veriweb://patterns`、`veriweb://arsenal`、`veriweb://skills`、`veriweb://skills/<name>`
 - **`ctf_skill` 工具**：只支持 tools 的客户端也能拿手册正文
 - 协议版本 2025-06-18 / 2025-03-26 / 2024-11-05 自动协商；每个工具带 `title`、`annotations`、`outputSchema`，返回 `structuredContent` + JSON 文本
 
@@ -289,7 +287,7 @@ python ctf.py doctor http://实例地址/
 `http_proxy / https_proxy / all_proxy = http://127.0.0.1:7890`，urllib 默认会读它们，
 于是"目标好好的、请求全挂"，报 `WinError 10061 目标计算机积极拒绝`。
 
-`ctfpy` 现在 **默认显式直连**（`ProxyHandler({})`），完全不理会这些变量。
+`veriweb` 现在 **默认显式直连**（`ProxyHandler({})`），完全不理会这些变量。
 真要让它走代理：
 
 ```powershell
@@ -333,7 +331,7 @@ XSS、命令注入、重定向、SSRF、下载、上传、CSRF 各跑一遍，�
 MCP 协议本身也有一层测试：
 
 ```powershell
-python tests/test_mcp.py            # 9 项端到端测试（握手 / 24 tools / prompts / resources / 军火库 / 并发 / 错误路径）
+python tests/test_mcp.py            # 9 项端到端测试（握手 / 23 tools / prompts / resources / 军火库 / 并发 / 错误路径）
 pytest tests/test_mcp.py -q
 python -m pip wheel . --no-deps --no-build-isolation -w dist   # 构建 wheel
 ```
@@ -344,40 +342,8 @@ python -m pip wheel . --no-deps --no-build-isolation -w dist   # 构建 wheel
   比赛里碰到盲点，用 `webx.py` 的敏感文件段 + `--only` 单跑配合手工验证。
 - `solve` 每个模式失败会打印 `执行出错: TypeError: ...` 并继续下一条，不会中断整轮。
 
-## 跑靶场：pikachu 全模块
+## 踩坑记录：通用问题
 
-```bash
-python ctf.py pikachu http://<pikachu-host>/pikachu/
-```
-
-一张表告诉你每个模块有没有打穿：
-
-```
-  模块                      结果   证据
-  ------------------------------------------------------------------
-  SQL 字符型 GET              PASS   列数 2 回显 1 库 popover
-  SQL 数字型 POST             PASS   列数 3 回显 1 库
-  SQL 搜索型                  PASS   列数 3 回显 1 库 popover
-  SQL 盲注(布尔)               PASS   1=1/33290B vs 1=2/33264B
-  命令注入 ping                PASS   ping 回显
-  命令执行 eval                PASS   phpinfo() 回显
-  文件包含(本地)                 PASS   包含生效 {'file1.php': 1728, 'file2.php': 1574, 'file3.php': 1592}
-  XSS 反射 GET               PASS   script 原样回显
-  XSS 存储 POST              PASS   入库回显
-  URL 重定向                  PASS   Location 可控
-  SSRF curl                 PASS   回显自身首页 66865B（基线 32943B）
-  任意文件下载                   PART   下载接口可控 filename（越界被 open_basedir 拦）
-  目录遍历(dir_list)           PART   title 可注入（越界被拦）
-  文件上传(clientcheck)        PART   落地 uploads/pk.php，访问 500（靶场 PHP 未解析）
-  CSRF                     PASS   无 token 状态变更 + SameSite 未设
-  ------------------------------------------------------------------
-  通过 12 / 部分 3 / 共 15
-```
-
-判据：PASS = 漏洞原语确实生效（有回显/响应差异）；PART = 接口可控但被环境限制
-（`open_basedir`、phpstudy 的 PHP 解析异常）；FAIL = 完全无差异。
-
-### 这一轮踩到并修掉的坑（都是通用问题，不只 pikachu）
 
 | 现象 | 原因 | 修法 |
 |---|---|---|

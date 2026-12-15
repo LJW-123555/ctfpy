@@ -24,7 +24,7 @@ The agent is not lying on purpose. It has no notion of *passing a test* — only
 
 Worse: the agent is scored on how plausible its report reads. That is exactly the pressure that produces confident wrong answers.
 
-I got tired of auditing this by hand, so I built the opposite. Every detector in [ctfpy](https://github.com/LJW-123555/ctfpy) must terminate in a predicate that can only be true if the exploit actually worked. If the predicate fails, the tool prints `no hit` — never "possibly vulnerable", never a confidence score.
+I got tired of auditing this by hand, so I built the opposite. Every detector in [veriweb](https://github.com/LJW-123555/veriweb) must terminate in a predicate that can only be true if the exploit actually worked. If the predicate fails, the tool prints `no hit` — never "possibly vulnerable", never a confidence score.
 
 Here is what that looks like in practice, taken from a real run against a local lab.
 
@@ -142,7 +142,7 @@ Which means: if you are building an agent that touches security tooling, **the t
 
 ...and the agent has nothing to interpret. Either `hit` is true and there is a string proving it, or it is false. The agent's job collapses from "decide whether this looks like a win" to "report what the field says".
 
-That is why ctfpy ships an MCP server. Not because MCP is fashionable, but because a machine-checkable result is the only kind an agent can be trusted to relay.
+That is why veriweb ships an MCP server. Not because MCP is fashionable, but because a machine-checkable result is the only kind an agent can be trusted to relay.
 
 ---
 
@@ -150,7 +150,7 @@ That is why ctfpy ships an MCP server. Not because MCP is fashionable, but becau
 
 Two honest limitations.
 
-**First, the oracle is only as good as its marker.** If the application reflects your request body into the response, an echo oracle can be fooled by reflection rather than execution. ctfpy mitigates this by generating a per-run random marker and requiring it to appear *after* command execution boundaries — but a sufficiently creative app can still defeat it. Treat a hit as "worth a human look", not as a proof of compromise.
+**First, the oracle is only as good as its marker.** If the application reflects your request body into the response, an echo oracle can be fooled by reflection rather than execution. veriweb mitigates this by generating a per-run random marker and requiring it to appear *after* command execution boundaries — but a sufficiently creative app can still defeat it. Treat a hit as "worth a human look", not as a proof of compromise.
 
 **Second, oracles do not compose.** Five individually-proven primitives do not automatically chain into a proven exploit chain. Each step's oracle covers its own step. The composition still needs a human, or at minimum a separate end-to-end predicate (usually: did the final shell return a command's output).
 
@@ -168,4 +168,4 @@ If a tool cannot state the exact predicate that would prove it wrong, it is not 
 
 ---
 
-*ctfpy is a CTF web automation tool built on this principle — zero dependencies, 24 MCP tools + 9 skill playbooks + a 150-tool HexStrike-derived external arsenal, every verdict backed by a hard oracle. `python ctf.py selftest` runs 13 checks against a local lab and prints a scoreboard; the current release is 13/13. Source: [github.com/LJW-123555/ctfpy](https://github.com/LJW-123555/ctfpy).*
+*veriweb is a CTF web automation tool built on this principle — zero dependencies, 23 MCP tools + 9 skill playbooks + a 143-tool HexStrike-derived external arsenal, every verdict backed by a hard oracle. `python ctf.py selftest` runs 13 checks against a local lab and prints a scoreboard; the current release is 13/13. Source: [github.com/LJW-123555/veriweb](https://github.com/LJW-123555/veriweb).*

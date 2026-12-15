@@ -16,8 +16,8 @@ from .util import Run, say
 
 
 def _load_lab(name: str):
-    """从包内 ctfpy.labs 导入模拟靶场（安装成 wheel 后同样可用）。"""
-    return importlib.import_module(f".labs.{name}", __package__ or "ctfpy")
+    """从包内 veriweb.labs 导入模拟靶场（安装成 wheel 后同样可用）。"""
+    return importlib.import_module(f".labs.{name}", __package__ or "veriweb")
 
 
 def _serve(handler, port: int = 0) -> ThreadingHTTPServer:

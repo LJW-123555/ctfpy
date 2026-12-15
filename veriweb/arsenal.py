@@ -1,10 +1,11 @@
-"""arsenal.py —— HexStrike AI v6.0 工具目录（150 个工具）与外部工具执行层。
+"""arsenal.py —— HexStrike AI v6.0 工具目录（143 个工具）与外部工具执行层。
 
 数据来源
 --------
-ctfpy/data/arsenal.json 由 HexStrike AI 的 hexstrike_mcp.py 反向提取得到：
-151 个 @mcp.tool 定义（150 个唯一名字，httpx_probe 重复两次），字段包括
-名称、分类、描述、对应的 HTTP 端点（/api/...）、参数表，以及服务端会调用的
+veriweb/data/arsenal.json 由 HexStrike AI 的 hexstrike_mcp.py 反向提取得到：
+原始 151 个 @mcp.tool 定义（150 个唯一名字，httpx_probe 重复两次）。
+清理掉 7 个既没有本地二进制也没有 HTTP 端点的死条目后，剩下 143 个可调用工具，
+字段包括名称、分类、描述、对应的 HTTP 端点（/api/...）、参数表，以及服务端会调用的
 本地 CLI 二进制名（nmap / sqlmap / nuclei / ...）。
 
 两种复用方式
@@ -14,12 +15,12 @@ ctfpy/data/arsenal.json 由 HexStrike AI 的 hexstrike_mcp.py 反向提取得到
    超时可控、stdout/stderr 全量回收、FLAG_RE 命中即作为 evidence。
 2. HexStrike 转发（ctf_ext_forward）
    设置环境变量 HEXSTRIKE_URL（默认 http://127.0.0.1:8888）后，按目录里的
-   endpoint 发 JSON POST，直接复用 HexStrike server 的 150+ 个包装器，包括
+   endpoint 发 JSON POST，直接复用 HexStrike server 的 143 个包装器，包括
    没有本地二进制的 AI/编排类端点。
 
 边界
 ----
-ctfpy 核心的 21 个检测器保持零依赖、自带硬证据判据；arsenal 是附加层。
+veriweb 核心的 21 个检测器保持零依赖、自带硬证据判据；arsenal 是附加层。
 外部工具的 stdout 只有命中 FLAG_RE 才算 evidence —— 没命中时 hit=false，
 并把原始输出交回给调用方，由 warnings 明确提示「hit=false 不等于没有漏洞」。
 """
@@ -219,7 +220,7 @@ def _fail(tool: str, error: str, returned: dict | None = None, warnings: list[st
 
 def run_external(tool: str, args=None, target: str = "", timeout: float = 120.0,
                  cwd: str | None = None) -> dict:
-    """运行 arsenal 目录里的本地 CLI 工具，返回 ctfpy 统一 verdict 结构。"""
+    """运行 arsenal 目录里的本地 CLI 工具，返回 veriweb 统一 verdict 结构。"""
     verdict_name = "ctf_ext_run"
     try:
         spec = resolve_tool(tool)
@@ -384,7 +385,7 @@ def forward_tool(tool: str, params: dict | None = None, timeout: float = 180.0) 
     req = urllib.request.Request(url, data=body, method="POST", headers={
         "Content-Type": "application/json",
         "Accept": "application/json",
-        "User-Agent": "ctfpy-arsenal/1.0",
+        "User-Agent": "veriweb-arsenal/1.0",
     })
     host = (urllib.parse.urlsplit(url).hostname or "").lower()
     opener = (urllib.request.build_opener(urllib.request.ProxyHandler({}))

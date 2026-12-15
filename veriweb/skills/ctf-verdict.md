@@ -1,12 +1,12 @@
 ---
 name: ctf-verdict
-title: Verdict contract — how to read and report ctfpy results
+title: Verdict contract — how to read and report veriweb results
 description: The exact meaning of hit / evidence / flags / warnings / error, and how to report findings without overclaiming.
 tools: ctf_skill, ctf_go, ctf_hub, ctf_solve
 ---
 # Verdict contract
 
-Every ctfpy tool returns the same JSON object:
+Every veriweb tool returns the same JSON object:
 
 ```json
 {
@@ -41,8 +41,8 @@ the pretty-printed JSON.
    budget exhausted). Quote them when concluding.
 6. `stdout` is the last 8 KB of the detector log for audit. Use it to find the original
    HTTP response and to reproduce the finding.
-7. Partial results (`PART` in `ctf_pikachu`, or a primitive confirmed without a flag) are
-   real findings but not a solved challenge. State the boundary explicitly.
+7. Partial results (a primitive confirmed without a flag) are real findings but
+   not a solved challenge. State the boundary explicitly.
 
 ## Reporting template
 

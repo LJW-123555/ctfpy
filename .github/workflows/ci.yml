@@ -20,13 +20,13 @@ jobs:
       - name: Install package
         run: python -m pip install .
       - name: Detector selftest (13 cases)
-        run: python -m ctfpy selftest
+        run: python -m veriweb selftest
       - name: MCP protocol tests
         run: python tests/test_mcp.py
       - name: Console entry points
         run: |
-          ctfpy --version
-          ctfpy-mcp --version
-          ctfpy connect --client claude-desktop
+          veriweb --version
+          veriweb-mcp --version
+          veriweb connect --client claude-desktop
       - name: Build wheel
         run: python -m pip wheel . --no-deps --no-build-isolation -w dist

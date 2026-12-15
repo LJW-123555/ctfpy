@@ -1,6 +1,6 @@
 """技能手册（skill playbooks）：把「这些工具怎么配合着用」写成 agent 可加载的步骤。
 
-每个 ``ctfpy/skills/*.md`` 自带一段简单的 frontmatter::
+每个 ``veriweb/skills/*.md`` 自带一段简单的 frontmatter::
 
     ---
     name: ctf-sqli
@@ -13,7 +13,7 @@
 MCP 层会把每个技能同时暴露成：
 
 * prompt  —— ``prompts/list`` + ``prompts/get``（Claude Desktop 的 / 斜杠命令、客户端的提示词库）
-* resource —— ``ctfpy://skills/<name>``
+* resource —— ``veriweb://skills/<name>``
 * tool    —— ``ctf_skill(name)``（只支持 tools 的客户端也能拿到正文）
 
 不依赖 PyYAML：frontmatter 只解析 ``key: value`` 单行，够用且零依赖。

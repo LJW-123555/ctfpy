@@ -1,4 +1,4 @@
-"""本地靶场：一条命令起三种题型，用来验证 ctfpy 是否真的能自动出 flag。
+"""本地靶场：一条命令起三种题型，用来验证 veriweb 是否真的能自动出 flag。
 
     python mock_lab.py --port 8080
 

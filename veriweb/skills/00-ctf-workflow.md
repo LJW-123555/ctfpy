@@ -1,7 +1,7 @@
 ---
 name: ctf-workflow
 title: End-to-end CTF web workflow
-description: How to drive ctfpy from zero to a verified flag — selftest, recon, focused detector, verdict discipline.
+description: How to drive veriweb from zero to a verified flag — selftest, recon, focused detector, verdict discipline.
 tools: ctf_selftest, ctf_doctor, ctf_recon, ctf_go, ctf_hub, ctf_solve, ctf_skill
 ---
 # End-to-end CTF web workflow
