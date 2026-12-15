@@ -6,7 +6,7 @@
 
 <sub>English · [简体中文](README.zh.md)</sub>
 
-21 MCP tools · 9 skill playbooks · zero dependencies · every verdict backed by a hard evidence predicate
+24 MCP tools · 9 skill playbooks · 150-tool external arsenal · zero Python dependencies · every verdict backed by a hard evidence predicate
 
 [![MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/)
@@ -138,7 +138,7 @@ agent: ctf_download(url, param="file")       → reads /flag on the confirmed pr
 
 Note the second line: `hit: false` is as useful as `hit: true`. Most automation tools never tell you "clean" — they just keep firing payloads.
 
-## The 21 tools
+## The 24 tools
 
 | Tool | Covers |
 |---|---|
@@ -163,6 +163,20 @@ Note the second line: `hit: false` is as useful as `hit: true`. Most automation 
 | `ctf_pikachu` | All 15 pikachu modules → PASS / PART / FAIL scorecard |
 | `ctf_skill` | Load a skill playbook (e.g. `ctf_sqli` workflow) — same content as the prompts |
 | `ctf_patterns` | Inspect the pattern library (`ctfpy/data/patterns.json`) used by `ctf_solve` |
+| `ctf_arsenal` | Search the 150-tool HexStrike-derived external arsenal (`query` / `category` / `available_only`) |
+| `ctf_ext_run` | Run a catalogued external tool locally as an argv list (no shell); `hit` only when a flag is found |
+| `ctf_ext_forward` | Forward a catalogued tool call to a HexStrike server (`HEXSTRIKE_URL`, default `http://127.0.0.1:8888`) |
+
+## External arsenal (HexStrike, 150 tools)
+
+`ctfpy/data/arsenal.json` catalogues 150 tools reverse-engineered from
+[HexStrike AI](https://github.com/0x4m4/hexstrike-ai)'s MCP module into 11
+categories: 85 have a local CLI binary and 65 are endpoint-backed and are
+forwarded to a running HexStrike server. The catalogue is data, not code, so
+adding a tool is a JSON edit. Local execution is an argv exec with a timeout
+and never goes through a shell. `hit` is true only when the output matches the
+flag predicate; stdout without a flag is reported honestly with a warning.
+Details: [docs/hexstrike-arsenal.md](docs/hexstrike-arsenal.md).
 
 ## Why `hub` matters more than the rest
 
@@ -229,7 +243,7 @@ Use them too. They're excellent at what they do, and `ctfpy` is not trying to re
 
 ```bash
 python -m ctfpy selftest          # 13-case detector regression, in-process labs
-python tests/test_mcp.py          # 8 end-to-end MCP protocol tests (stdlib only)
+python tests/test_mcp.py          # 9 end-to-end MCP protocol tests (stdlib only)
 pytest tests/test_mcp.py -q       # the same under pytest
 python -m pip wheel . --no-deps --no-build-isolation -w dist   # build the wheel
 ```
@@ -239,8 +253,10 @@ python -m pip wheel . --no-deps --no-build-isolation -w dist   # build the wheel
 ```
 ctfpy/
 ├── __main__.py              python -m ctfpy
-├── mcp_server.py            21 MCP tools + JSON-RPC transport + verdict shaping
-├── cli.py                   CLI dispatch (go/solve/sqlx/... + mcp/skills/connect)
+├── mcp_server.py            24 MCP tools + JSON-RPC transport + verdict shaping
+├── arsenal.py               external-tool catalogue: local argv exec + HexStrike forwarding
+├── data/arsenal.json        150-tool HexStrike-derived catalogue (11 categories)
+├── cli.py                   CLI dispatch (go/solve/sqlx/... + mcp/skills/connect/arsenal/ext)
 ├── skills.py                skill playbook loader (frontmatter markdown)
 ├── connect.py               MCP client config generator
 ├── web.py                   HTTP session: cookies, soft-404 baseline, strip_param, proxy control

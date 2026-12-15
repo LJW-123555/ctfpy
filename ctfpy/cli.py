@@ -246,6 +246,18 @@ def main(argv: list[str] | None = None) -> int:
                       choices=["generic", "claude-desktop", "claude-code",
                                "cursor", "vscode", "codex", "dsh", "trae-cn"])
 
+    p_ars = sub.add_parser("arsenal", help="HexStrike 反向提取的外部工具目录（150 个工具）")
+    p_ars.add_argument("query", nargs="?", default="", help="名称/分类/二进制/描述关键字；精确工具名会显示参数表")
+    p_ars.add_argument("-c", "--category", default="", help="按分类过滤，如 web-vuln / network / binary")
+    p_ars.add_argument("--available", action="store_true", help="只显示本机 PATH 上已有二进制的工具")
+    p_ars.add_argument("--json", action="store_true", help="输出 JSON")
+
+    p_ext = sub.add_parser("ext", help="在本地运行目录里的外部 CLI 工具（不经 shell）")
+    p_ext.add_argument("--timeout", type=float, default=120)
+    p_ext.add_argument("--target", default="", help="追加到 argv 末尾的目标")
+    p_ext.add_argument("tool", help="工具目录名（如 nmap_scan）或唯一的 CLI 二进制名（如 nmap）")
+    p_ext.add_argument("args", nargs=argparse.REMAINDER, help="传给工具的原始 CLI 参数（建议放在 -- 之后）")
+
     ap.add_argument("--proxy", default=None, help="强制走代理，如 http://127.0.0.1:7890")
     args = ap.parse_args(argv)
     if getattr(args, "proxy", None):
@@ -279,6 +291,41 @@ def main(argv: list[str] | None = None) -> int:
         from .connect import render_config
         print(render_config(args.client))
         return 0
+
+    if args.cmd == "arsenal":
+        import json
+        from .arsenal import catalog_summary, list_tools
+        rows, total = list_tools(query=args.query or "", category=args.category or "",
+                                  available_only=bool(args.available))
+        if args.json:
+            print(json.dumps({"summary": catalog_summary(), "total": total, "matched": len(rows), "tools": rows},
+                             ensure_ascii=False, indent=2))
+            return 0
+        summary = catalog_summary()
+        say(f"HexStrike arsenal: {summary['total']} tools | CLI binaries: {summary['with_binary']} | "
+            f"available here: {summary['available_now']} | matched: {len(rows)}")
+        for r in rows:
+            mark = "✓" if r.get("available") else "·"
+            print(f"{mark} {r['name']:<34} {r['category']:<14} {(r.get('binary') or '-'):<20} {r['description'][:80]}")
+        if not rows:
+            warn("没有匹配的工具")
+            return 1
+        if len(rows) == 1 and rows[0].get("params") is not None:
+            print("\nparams:")
+            for p in rows[0]["params"]:
+                print(f"  {p['name']} ({p.get('type')}, default={p.get('default')!r}): {p.get('description', '')}")
+            print(f"\nendpoint: {rows[0].get('endpoint') or '-'}   binary: {rows[0].get('binary') or '-'}")
+        return 0
+
+    if args.cmd == "ext":
+        import json
+        from .arsenal import run_external
+        arglist = list(args.args or [])
+        if arglist and arglist[0] == "--":
+            arglist = arglist[1:]
+        verdict = run_external(args.tool, args=arglist, target=args.target or "", timeout=args.timeout)
+        print(json.dumps(verdict, ensure_ascii=False, indent=2))
+        return 0 if not verdict.get("error") else 1
 
     if args.cmd == "lab":
         import subprocess

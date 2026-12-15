@@ -164,10 +164,11 @@ def test_tool_manifest_and_annotations():
         res = c.request("tools/list", {})
         tools = res["result"]["tools"]
         names = {t["name"] for t in tools}
-        assert len(tools) == 21, names
+        assert len(tools) == 24, names
         for must in ("ctf_selftest", "ctf_recon", "ctf_skill", "ctf_patterns",
                      "ctf_sqlx", "ctf_lfi", "ctf_cmdi", "ctf_xss", "ctf_ssrf",
-                     "ctf_redir", "ctf_upload", "ctf_download", "ctf_csrf"):
+                     "ctf_redir", "ctf_upload", "ctf_download", "ctf_csrf",
+                     "ctf_arsenal", "ctf_ext_run", "ctf_ext_forward"):
             assert must in names, must
         for t in tools:
             assert t.get("title"), t["name"]
@@ -178,6 +179,33 @@ def test_tool_manifest_and_annotations():
         by_name = {t["name"]: t for t in tools}
         assert by_name["ctf_selftest"]["annotations"]["readOnlyHint"] is True
         assert by_name["ctf_sqlx"]["annotations"]["openWorldHint"] is True
+    finally:
+        c.close()
+
+
+def test_arsenal_catalog_and_external_errors():
+    c = MCPClient()
+    try:
+        _initialize(c)
+        res = c.request("tools/call", {"name": "ctf_arsenal", "arguments": {"limit": 0}})
+        sc = res["result"]["structuredContent"]
+        assert sc["hit"] is True and sc["returned"]["total"] == 150, sc
+        assert sc["returned"]["matched"] == 150
+        assert len(sc["returned"]["tools"]) == 150
+        assert sc["returned"]["categories"]["web-vuln"] == 16
+        nm = c.request("tools/call", {"name": "ctf_arsenal", "arguments": {"query": "nmap_scan"}})
+        one = nm["result"]["structuredContent"]["returned"]["tools"][0]
+        assert one["name"] == "nmap_scan" and one["params"], one
+        wv = c.request("tools/call", {"name": "ctf_arsenal", "arguments": {"category": "web-vuln"}})
+        assert wv["result"]["structuredContent"]["returned"]["matched"] == 16
+        bad = c.request("tools/call", {"name": "ctf_ext_run", "arguments": {"tool": "no_such_tool"}})
+        assert bad["result"]["isError"] is True
+        assert "unknown tool" in bad["result"]["structuredContent"]["error"]
+        bf = c.request("tools/call", {"name": "ctf_ext_forward", "arguments": {"tool": "no_such_tool"}})
+        assert bf["result"]["isError"] is True
+        rr = c.request("resources/read", {"uri": "ctfpy://arsenal"})
+        data = json.loads(rr["result"]["contents"][0]["text"])
+        assert data["total"] == 150 and len(data["tools"]) == 150
     finally:
         c.close()
 
@@ -201,6 +229,7 @@ def test_skill_and_pattern_resources():
         rl = c.request("resources/list", {})
         uris = {x["uri"] for x in rl["result"]["resources"]}
         assert "ctfpy://patterns" in uris and "ctfpy://skills" in uris, uris
+        assert "ctfpy://arsenal" in uris, uris
         rt = c.request("resources/templates/list", {})
         templates = {t["uriTemplate"] for t in rt["result"]["resourceTemplates"]}
         assert "ctfpy://skills/{name}" in templates, templates
@@ -298,7 +327,7 @@ def test_clean_exit_on_eof_and_version_flag():
     out = subprocess.run([PYTHON, "-m", "ctfpy.mcp_server", "--version"],
                          capture_output=True, text=True, timeout=30)
     assert out.returncode == 0 and out.stdout.strip().startswith("ctfpy"), out
-    assert "1.1.0" in out.stdout, out
+    assert "1.2.0" in out.stdout, out
 
 
 def test_cli_connect_and_skills():
@@ -344,6 +373,7 @@ def test_cli_connect_and_skills():
 TESTS = [
     test_handshake_and_protocol_negotiation,
     test_tool_manifest_and_annotations,
+    test_arsenal_catalog_and_external_errors,
     test_skill_and_pattern_resources,
     test_error_paths_and_batch,
     test_doctor_on_closed_port_returns_structured_verdict,

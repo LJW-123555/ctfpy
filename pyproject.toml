@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ctfpy"
-version = "1.1.0"
-description = "Verifiable CTF web automation MCP server for AI agents — 21 tools and skill playbooks, zero dependencies, every verdict backed by a hard evidence predicate"
+version = "1.2.0"
+description = "Verifiable CTF web automation MCP server for AI agents — 24 tools, 9 skill playbooks and a 150-tool HexStrike-derived external arsenal, zero Python dependencies, every verdict backed by a hard evidence predicate"
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }

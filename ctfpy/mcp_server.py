@@ -55,7 +55,9 @@ INSTRUCTIONS = (
     "ctf_hub / ctf_solve. Every result carries a boolean `hit`, an `evidence` list and any `flags`: "
     "report a finding only when hit=true and evidence is non-empty. Load the matching playbook via "
     "prompts/get (or the ctf_skill tool): ctf-workflow, ctf-sqli, ctf-lfi, ctf-cmdi, ctf-xss, "
-    "ctf-ssrf-redirect, ctf-upload, ctf-csrf, ctf-verdict."
+    "ctf-ssrf-redirect, ctf-upload, ctf-csrf, ctf-verdict. "
+    "For external CLI weapons, call ctf_arsenal to search the HexStrike-derived 150-tool catalog, "
+    "ctf_ext_run to run a local CLI tool, or ctf_ext_forward to POST to a HexStrike server (HEXSTRIKE_URL)."
 )
 
 ANSI_RE = re.compile(r"\x1b\[[0-9;]*m")
@@ -376,6 +378,61 @@ def t_patterns(a: dict) -> dict:
                           error=None if slim else "empty pattern library")
 
 
+def t_arsenal(a: dict) -> dict:
+    """搜索 HexStrike 反向提取的外部工具目录，并报告本机可用性与端点。"""
+    from .arsenal import ArsenalError, catalog_summary, list_tools
+    try:
+        rows, total = list_tools(
+            query=str(a.get("query") or ""),
+            category=str(a.get("category") or ""),
+            available_only=bool(a.get("available_only")),
+        )
+    except ArsenalError as e:
+        return _plain_verdict("arsenal", False, {}, error=str(e))
+    try:
+        limit = int(a.get("limit") if a.get("limit") is not None else 50)
+    except (TypeError, ValueError):
+        limit = 50
+    shown = rows if limit <= 0 else rows[:limit]
+    summary = catalog_summary()
+    return _plain_verdict(
+        "arsenal", bool(rows),
+        {
+            "total": total,
+            "matched": len(rows),
+            "shown": len(shown),
+            "with_binary": summary["with_binary"],
+            "available_now": summary["available_now"],
+            "categories": summary["categories"],
+            "hexstrike_url": summary["hexstrike_url"],
+            "tools": shown,
+        },
+        evidence=[f"{len(rows)} of {total} arsenal tools matched"] if rows else [],
+        error=None if rows else "no arsenal tools matched",
+    )
+
+
+def t_ext_run(a: dict) -> dict:
+    """在本地运行目录里的外部 CLI 工具（不经 shell，FLAG 命中才算 hit）。"""
+    from .arsenal import run_external
+    return run_external(
+        str(a.get("tool") or ""),
+        args=a.get("args"),
+        target=str(a.get("target") or ""),
+        timeout=float(a.get("timeout") or 120),
+    )
+
+
+def t_ext_forward(a: dict) -> dict:
+    """把结构化参数转发到运行中的 HexStrike server 对应端点。"""
+    from .arsenal import forward_tool
+    return forward_tool(
+        str(a.get("tool") or ""),
+        params=a.get("params") if isinstance(a.get("params"), dict) else a.get("params"),
+        timeout=float(a.get("timeout") or 180),
+    )
+
+
 TOOLS: dict[str, dict] = {
     "ctf_selftest": {
         "fn": t_selftest,
@@ -637,6 +694,54 @@ TOOLS: dict[str, dict] = {
                 "to an action (recon / sqlx / lfi / ...), used by ctf_solve.",
         "schema": {"type": "object", "properties": {}},
     },
+    "ctf_arsenal": {
+        "fn": t_arsenal,
+        "desc": "Search the HexStrike AI v6.0 derived external tool catalog (150 tools: nmap_scan, "
+                "sqlmap_scan, nuclei_scan, ffuf_scan, hydra_attack, ...). Returns category, CLI binary, "
+                "whether the binary exists on local PATH, the HexStrike HTTP endpoint, and — for an "
+                "exact-name query — the parameter list. Supports category filter and available_only.",
+        "schema": {
+            "type": "object",
+            "properties": {
+                "query": {"type": "string", "description": "Substring filter on name/category/binary/description; an exact tool name also returns its params"},
+                "category": {"type": "string", "enum": ["network", "web-discovery", "web-vuln", "password", "exploit", "cloud", "binary", "system", "intelligence", "bugbounty", "http-framework"]},
+                "available_only": {"type": "boolean", "default": False},
+                "limit": {"type": "integer", "default": 50, "description": "Max rows returned (0 = all)"},
+            },
+        },
+    },
+    "ctf_ext_run": {
+        "fn": t_ext_run,
+        "desc": "Execute a catalog external CLI tool locally without a shell (binary must be on PATH). "
+                "args are verbatim argv items; target is appended if absent. Returns structured verdict: "
+                "hit/evidence/flags plus returncode, argv, stdout, stderr. hit=true only when a "
+                "FLAG_RE flag is found — hit=false means no flag evidence, not 'no vulnerability'.",
+        "schema": {
+            "type": "object",
+            "properties": {
+                "tool": {"type": "string", "description": "Catalog tool name (e.g. nmap_scan) or unique CLI binary name (e.g. nmap)"},
+                "args": {"type": "array", "items": {"type": "string"}, "description": "Verbatim CLI arguments (argv list), e.g. [\"-sV\", \"-p\", \"80\", \"127.0.0.1\"]"},
+                "target": {"type": "string", "description": "Optional target appended to argv if not already present"},
+                "timeout": {"type": "number", "default": 120},
+            },
+            "required": ["tool"],
+        },
+    },
+    "ctf_ext_forward": {
+        "fn": t_ext_forward,
+        "desc": "Forward structured params to a running HexStrike server endpoint (HEXSTRIKE_URL, default "
+                "http://127.0.0.1:8888). Covers all 150 catalog wrappers including the 65 server-side "
+                "native/AI ones. Path placeholders like {pid} are filled from params.",
+        "schema": {
+            "type": "object",
+            "properties": {
+                "tool": {"type": "string", "description": "Catalog tool name, e.g. nmap_scan"},
+                "params": {"type": "object", "description": "Structured params sent as JSON body (see ctf_arsenal exact-name query for the parameter list)"},
+                "timeout": {"type": "number", "default": 180},
+            },
+            "required": ["tool"],
+        },
+    },
 }
 
 
@@ -662,9 +767,12 @@ TITLES = {
     "ctf_pikachu": "Pikachu benchmark scorecard",
     "ctf_skill": "Load a skill playbook",
     "ctf_patterns": "List the pattern library",
+    "ctf_arsenal": "External tool catalog (HexStrike 150 tools)",
+    "ctf_ext_run": "Run an external CLI tool locally",
+    "ctf_ext_forward": "Forward params to HexStrike server",
 }
 
-READ_ONLY_TOOLS = {"ctf_selftest", "ctf_skill", "ctf_patterns"}
+READ_ONLY_TOOLS = {"ctf_selftest", "ctf_skill", "ctf_patterns", "ctf_arsenal"}
 READ_ONLY_NET_TOOLS = {"ctf_recon", "ctf_doctor"}
 
 VERDICT_SCHEMA = {
@@ -835,6 +943,13 @@ def _resources() -> list[dict]:
             "mimeType": "application/json",
         },
         {
+            "uri": "ctfpy://arsenal",
+            "name": "arsenal",
+            "title": "ctfpy external tool catalog (HexStrike AI v6.0, 150 tools)",
+            "description": "Reverse-extracted external tool catalog: name, category, CLI binary, HexStrike endpoint, availability",
+            "mimeType": "application/json",
+        },
+        {
             "uri": "ctfpy://skills",
             "name": "skills-index",
             "title": "ctfpy skill playbooks index",
@@ -869,6 +984,12 @@ def _read_resource(uri: str) -> dict | None:
         from .solve import default_patterns_path
         with open(default_patterns_path(), encoding="utf-8") as f:
             text = f.read()
+        return {"uri": uri, "mimeType": "application/json", "text": text}
+    if uri == "ctfpy://arsenal":
+        from .arsenal import catalog_summary, list_tools
+        rows, total = list_tools()
+        text = json.dumps({"summary": catalog_summary(), "total": total, "tools": rows},
+                          ensure_ascii=False, indent=2)
         return {"uri": uri, "mimeType": "application/json", "text": text}
     if uri == "ctfpy://skills":
         rows = [
